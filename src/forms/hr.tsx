@@ -148,6 +148,7 @@ const employee: FormBehaviour = {
       "daily_net_salary", "daily_salary_paid_via_bank", "daily_cash", "meal_included", "meal_price", "bank", "bank_account_number"] },
     { title: tr("Шифри"), fields: ["pantheon_key"] },
   ],
+  avatar: { field: "photo", name: (v) => `${v.name ?? ""} ${v.surname ?? ""}`.trim() },
   show: ["working_hours_per_week"],
   virtual: [
     { name: "monthly_cash", label: tr("Плата во готово"), suffix: "MKD", compute: (v) => n(v.net_salary) - n(v.salary_paid_via_bank) },

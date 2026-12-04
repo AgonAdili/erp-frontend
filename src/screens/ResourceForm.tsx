@@ -3,7 +3,7 @@
  * Server validation errors land on their fields; a version conflict (409) offers the latest version. */
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQueries } from "@tanstack/react-query";
-import { UNSAFE_DataRouterContext, useBlocker, useNavigate } from "react-router-dom";
+import { Link, UNSAFE_DataRouterContext, useBlocker, useNavigate } from "react-router-dom";
 
 import { api, ApiError } from "@/api/client";
 import type { FieldMeta, ResourceMeta, Row } from "@/api/types";
@@ -16,6 +16,7 @@ import { routeFor, useSave } from "@/meta/hooks";
 
 import { FORM_BEHAVIOURS } from "@/forms";
 import { RichText } from "@/forms/RichText";
+import { AvatarInput } from "@/forms/Avatar";
 import { virtualMeta, type FormContext, type Patch, type Values } from "@/forms/behaviour";
 
 import { AllocationEditor, ALLOCATIONS } from "./allocations";
@@ -34,7 +35,7 @@ function widthOf(f: FieldMeta): string {
     case "text": case "json": case "m2m": case "rows": return "w-12";
     case "date": case "time": case "integer": case "decimal": return "w-3";
     case "datetime": return "w-3";
-    case "boolean": return "w-3 check-cell";
+    case "boolean": return "w-3";
     case "file": case "upload": return "w-6";
     case "string": return (f.max_length ?? 0) > 200 ? "w-8" : "";
     default: return "";
@@ -127,7 +128,7 @@ function LeaveGuard({ when }: { when: boolean }) {
 }
 
 export function ResourceForm({
-  meta, row, onSaved, onCancel, defaults, compact, submitTo, locked, submitLabel,
+  meta, row, onSaved, onCancel, defaults, compact, submitTo, locked, submitLabel, onDirtyChange,
 }: {
   meta: ResourceMeta;
   row?: Row;
@@ -142,6 +143,8 @@ export function ResourceForm({
   /** Fields shown but not editable (set by the page). */
   locked?: string[];
   submitLabel?: string;
+  /** Told when the form gets / loses unsaved changes (a dialog asks before closing). */
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const creating = !row;
   const behaviour = FORM_BEHAVIOURS[meta.key];
@@ -156,6 +159,7 @@ export function ResourceForm({
   });
   const [touched, setTouched] = useState<Set<string>>(() => new Set(Object.keys(defaults ?? {})));
   const [dirty, setDirty] = useState(false);
+  useEffect(() => { onDirtyChange?.(dirty); }, [dirty]); // eslint-disable-line react-hooks/exhaustive-deps
   const [error, setError] = useState<ApiError | null>(null);
   const save = useSave(meta.endpoint);
   const [posting, setPosting] = useState(false);
@@ -292,9 +296,17 @@ export function ResourceForm({
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  const fieldErrorNames = new Set(Object.keys(error?.errors ?? {}));
+  // a field the person can see carries its own error; any other error (a field hidden by the form, the company
+  // when there is nothing to choose, the photo, a non-field rule) is spelled out in the alert with its label
+  const visible = (f: FieldMeta) => !f.hidden && !behaviour?.hidden?.(f.name, values, ctx)
+    && !(f.name === "legal_entity" && f.type === "fk" && myEntities.length <= 1) && f.name !== behaviour?.avatar?.field;
+  const fieldErrorNames = new Set(Object.keys(error?.errors ?? {}).filter((k) => fields.some((f) => f.name === k && visible(f))));
   const generalErrors = error
-    ? Object.entries(error.errors).filter(([k]) => !fields.some((f) => f.name === k)).flatMap(([, v]) => v)
+    ? Object.entries(error.errors).filter(([k]) => !fieldErrorNames.has(k)).flatMap(([k, v]) => {
+      const f = fields.find((x) => x.name === k);
+      const msgs = (Array.isArray(v) ? v : [v]).map((m) => (typeof m === "string" ? m : JSON.stringify(m)));
+      return f ? msgs.map((m) => `${f.label}: ${m}`) : msgs;
+    })
     : [];
 
   const hints = behaviour?.hints?.(values, ctx) ?? {};
@@ -330,6 +342,17 @@ export function ResourceForm({
       );
     }
     if (f.name === "legal_entity" && f.type === "fk") {
+      // no company yet: say so where the field would be (a record cannot be saved without one)
+      if (!myEntities.length) {
+        return (
+          <div key={f.name} className="w-12">
+            <Alert tone="warning" title={f.label}>
+              {tr("Нема внесено правно лице (компанија), а секој запис мора да припаѓа на едно.")}{" "}
+              <Link to="/org/legal-entities/new">{tr("Внесете го правното лице")}</Link>
+            </Alert>
+          </div>
+        );
+      }
       // the user's own companies; with one there is nothing to choose (the server applies the default)
       if (myEntities.length <= 1) return null;
       return (
@@ -379,7 +402,13 @@ export function ResourceForm({
     return (
       <div key={f.name} className={compact ? (["text", "json", "m2m", "file", "upload"].includes(f.type) ? "w-12" : "w-6") : widthOf(f)}>
         {f.type === "boolean" ? (
-          <div className="ea-field">{input}{err ? <span className="error" role="alert">{err}</span> : helpNode ? <span className="help">{helpNode}</span> : null}</div>
+          // an empty label line and a row as tall as an input: the switch sits level with the inputs beside it,
+          // its help text below, in a page or a dialog alike
+          <div className="ea-field">
+            <span className="form-label" aria-hidden>&nbsp;</span>
+            <div className="ea-switch-row">{input}</div>
+            {err ? <span className="error" role="alert">{err}</span> : helpNode ? <span className="help">{helpNode}</span> : null}
+          </div>
         ) : (
           <Field label={f.label} required={f.required && !f.nullable} help={helpNode} error={err} htmlFor={id}>
             {input}
@@ -390,7 +419,9 @@ export function ResourceForm({
   };
 
   // `hidden` fields are API helpers (filled from picked rows): sent, never shown
-  const header = [...fields, ...shown, ...(behaviour?.virtual ?? []).map(virtualMeta)].filter((f) => f.type !== "rows" && !f.hidden);
+  const avatarField = behaviour?.avatar ? fields.find((f) => f.name === behaviour.avatar!.field) : undefined;
+  const header = [...fields, ...shown, ...(behaviour?.virtual ?? []).map(virtualMeta)]
+    .filter((f) => f.type !== "rows" && !f.hidden && f !== avatarField);
   const nested = fields.filter((f) => f.type === "rows" && !f.hidden);
   let sections: [string, FieldMeta[], ReactNode?][];
   let useSections: boolean;
@@ -421,9 +452,15 @@ export function ResourceForm({
           {t.conflict}
         </Alert>
       ) : error && (generalErrors.length || !fieldErrorNames.size) ? (
-        <Alert tone="danger" title={tr("Записот не е зачуван")}>{generalErrors.length ? generalErrors.join(" ") : error.message}</Alert>
+        <Alert tone="danger" title={tr("Записот не е зачуван")}>
+          {generalErrors.length ? <>{generalErrors.map((m, i) => <div key={i}>{m}</div>)}{fieldErrorNames.size ? <div>{tr("Поправете ги и означените полиња.")}</div> : null}</> : error.message}
+        </Alert>
       ) : error ? (
         <Alert tone="danger" title={tr("Записот не е зачуван")}>{tr("Поправете ги означените полиња.")}</Alert>
+      ) : null}
+      {avatarField ? (
+        <AvatarInput label={avatarField.label} value={values[avatarField.name]} name={behaviour!.avatar!.name(values)}
+          disabled={avatarField.read_only} onChange={(v) => change(avatarField, v)} />
       ) : null}
       {sections.map(([title, list, note]) => (
         <section key={title} className="form-section" aria-label={useSections ? title : undefined}>

@@ -78,6 +78,8 @@ export interface FormBehaviour {
   help?: Record<string, string>;
   /** Panels placed after a section (by title) or at the end of the form. */
   panels?: { after?: string; render: (values: Values, ctx: FormContext) => ReactNode }[];
+  /** A photo shown first in the form as a round picture; name = whose (initials until uploaded). */
+  avatar?: { field: string; name: (values: Values) => string };
   /** Text fields edited as formatted text (HTML printed on documents). */
   rich?: string[];
   /** Per-row rules of nested rows (line totals): field name of the rows → derive for one row. */

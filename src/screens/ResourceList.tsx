@@ -14,7 +14,7 @@ import { useStored } from "@/app/prefs";
 import { RelatedSelect } from "@/components/inputs";
 import { useTrackTask } from "@/components/tasks";
 import {
-  Badge, Button, Drawer, EmptyState, ErrorState, IconButton, Menu, PageHeader, Popover, SkeletonRows, statusTone,
+  Badge, Button, Drawer, EmptyState, ErrorState, IconButton, Menu, Modal, PageHeader, Popover, SkeletonRows, statusTone,
   Tooltip, useConfirm, useToast, type MenuEntry,
 } from "@/components/ui";
 import { t } from "@/i18n/mk";
@@ -23,6 +23,10 @@ import { routeFor, useInvalidateResource, useList } from "@/meta/hooks";
 
 import { ActionButton, actionKind } from "./actions";
 import { ResourceDetail } from "./ResourceDetail";
+import { ResourceForm } from "./ResourceForm";
+
+/** Resources whose new record is filled in a dialog over the list instead of its own page. */
+const CREATE_IN_DIALOG = new Set(["master_data.employees"]);
 import { tr } from "@/i18n";
 
 const RESERVED = new Set(["page", "page_size", "search", "ordering"]);
@@ -148,6 +152,15 @@ export function ResourceList({ meta, baseQuery, embedded, headerExtra }: {
   const track = useTrackTask();
   const { confirm, dialog } = useConfirm();
   const invalidate = useInvalidateResource(meta.endpoint);
+  const [creating, setCreating] = useState(false);
+  const createDirty = useRef(false);
+  // closing the dialog with something typed asks first (the page form has the leave guard for this)
+  const closeNew = async (force = false) => {
+    if (!force && createDirty.current && !(await confirm({ title: t.leaveTitle, text: t.leaveText, confirmLabel: t.leave, danger: true }))) return;
+    createDirty.current = false;
+    setCreating(false);
+  };
+  const openNew = () => (CREATE_IN_DIALOG.has(meta.key) ? setCreating(true) : navigate(`${route}/new`));
   const searchRef = useRef<HTMLInputElement>(null);
   const tableRef = useRef<HTMLTableSectionElement>(null);
   const [searchText, setSearchText] = useState(state.get("search") ?? "");
@@ -200,7 +213,7 @@ export function ResourceList({ meta, baseQuery, embedded, headerExtra }: {
       else if (e.key === "j") { e.preventDefault(); setCursor((c) => Math.min(c + 1, rows.length - 1)); }
       else if (e.key === "k") { e.preventDefault(); setCursor((c) => Math.max(c - 1, 0)); }
       else if (e.key === "Enter" && cursor >= 0 && rows[cursor]) navigate(`${route}/${rows[cursor].id}`);
-      else if (e.key === "n" && meta.permissions.add) { e.preventDefault(); navigate(`${route}/new`); }
+      else if (e.key === "n" && meta.permissions.add) { e.preventDefault(); openNew(); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -325,7 +338,7 @@ export function ResourceList({ meta, baseQuery, embedded, headerExtra }: {
           action={<Button size="sm" onClick={() => { setSearchText(""); setState(new URLSearchParams()); }}>{t.clearFilters}</Button>} />
       ) : (
         <EmptyState compact={embedded} title={`${meta.title}: ${t.noResults.toLowerCase()}`}
-          action={meta.permissions.add && !embedded ? <Button variant="primary" icon={Plus} onClick={() => navigate(`${route}/new`)}>{t.add}</Button> : undefined}>
+          action={meta.permissions.add && !embedded ? <Button variant="primary" icon={Plus} onClick={() => openNew()}>{t.add}</Button> : undefined}>
           {meta.permissions.add && !embedded ? tr("Креирајте го првиот запис.") : undefined}
         </EmptyState>
       )
@@ -440,7 +453,7 @@ export function ResourceList({ meta, baseQuery, embedded, headerExtra }: {
             ) : null}
             {meta.permissions.add ? (
               <Tooltip content={<>{t.addNew} <kbd>N</kbd></>}>
-                <Button variant="primary" icon={Plus} onClick={() => navigate(`${route}/new`)}>{t.add}</Button>
+                <Button variant="primary" icon={Plus} onClick={() => openNew()}>{t.add}</Button>
               </Tooltip>
             ) : null}
           </>}
@@ -470,6 +483,12 @@ export function ResourceList({ meta, baseQuery, embedded, headerExtra }: {
           {meta.permissions.delete ? <Button size="sm" variant="danger" icon={Trash2} onClick={() => runBulk("delete", t.delete)}>{t.delete}</Button> : null}
           <IconButton label={tr("Откажи избор")} icon={X} size="sm" onClick={() => setSelected([])} style={{ color: "inherit" }} />
         </div>
+      ) : null}
+      {creating ? (
+        <Modal size="lg" title={`${meta.title_singular || meta.title}: ${t.addNew.toLowerCase()}`} onClose={() => void closeNew()}>
+          <ResourceForm meta={meta} compact onCancel={() => void closeNew()} onDirtyChange={(d) => { createDirty.current = d; }}
+            onSaved={() => { void closeNew(true); invalidate(); }} />
+        </Modal>
       ) : null}
       {peek !== null ? (
         <Drawer title={String(rows.find((r) => r.id === peek)?._label ?? `#${peek}`)} onClose={() => setPeek(null)}

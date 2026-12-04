@@ -42,10 +42,16 @@ select.input.sm { height: 28px; font-size: var(--ea-fs-12); padding: 0 8px; }
 select.input.sm { padding-right: 26px; background-position: calc(100% - 13px) 12px, calc(100% - 8px) 12px; }
 input[type="checkbox"], input[type="radio"] { accent-color: var(--ea-brand); width: 16px; height: 16px; cursor: pointer; }
 .check { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: var(--ea-fs-14); user-select: none; }
-.switch { all: unset; width: 34px; height: 20px; border-radius: var(--ea-r-round); background: var(--ea-line-strong); position: relative; cursor: pointer; flex: none; transition: background .15s; }
+/* Switch (Radix button + thumb) drawn as the FE .ea-switch (ea-fe.css): 40 × 24 track, 18 px knob 3 px in, 16 px travel.
+   The knob is placed absolutely: a <button> centres its content itself, which pushed a translated knob off centre. */
+.switch { all: unset; box-sizing: border-box; display: inline-block; position: relative; width: 40px; height: 24px; flex: none;
+  border-radius: 12px; background: var(--ea-line-strong); cursor: pointer; transition: background-color var(--ea-dur-1); }
 .switch[data-state="checked"] { background: var(--ea-brand); }
-.switch-thumb { display: block; width: 16px; height: 16px; border-radius: 50%; background: var(--ea-surface); translate: 2px 2px; transition: translate .15s var(--ea-ease); }
-.switch-thumb[data-state="checked"] { translate: 16px 2px; }
+.switch:focus-visible { outline: var(--ea-focus); outline-offset: 2px; }
+.switch[data-disabled] { opacity: .5; cursor: not-allowed; }
+.switch-thumb { position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--ea-surface);
+  transition: transform var(--ea-dur-1) var(--ea-ease); }
+.switch-thumb[data-state="checked"] { transform: translateX(16px); background: var(--ea-on-brand); }
 .combo { position: relative; min-width: 0; }
 .combo-control { display: flex; align-items: center; position: relative; }
 .combo-control .input { padding-right: 30px; }
@@ -198,7 +204,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--ea-brand); wid
 .form-grid > .w-6 { grid-column: span 6; }
 .form-grid > .w-8 { grid-column: span 8; }
 .form-grid > .w-12 { grid-column: 1 / -1; }
-.form-grid > .check-cell { align-self: end; padding-bottom: 7px; }
+/* a switch field (ResourceForm): on the input line of its row, whatever help text follows */
+.ea-switch-row { display: flex; align-items: center; min-height: var(--ea-control); }
 .save-bar { position: sticky; bottom: 0; z-index: 15; display: flex; align-items: center; gap: var(--ea-sp-2); padding: 12px var(--ea-sp-4); background: var(--ea-subtle); border-top: 1px solid var(--ea-line); margin: 0 calc(-1 * var(--ea-sp-4)) calc(-1 * var(--ea-sp-4)); border-radius: 0 0 var(--ea-r-card) var(--ea-r-card); }
 .save-bar .dirty { font-size: var(--ea-fs-12); color: var(--ea-caution); display: inline-flex; align-items: center; gap: 6px; }
 .save-bar .dirty::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--ea-yellow); }
@@ -471,3 +478,12 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--ea-brand); }
 /* formatted text (forms/RichText.tsx) */
 .ea-rich .ql-container { min-height: 220px; font: inherit; }
 .ea-rich .ql-toolbar, .ea-rich .ql-container { border-color: var(--ea-line); }
+/* person photo at the top of a form (forms/Avatar.tsx) */
+.ea-avatar-field { display: flex; align-items: center; gap: var(--ea-sp-4); }
+.ea-avatar { all: unset; box-sizing: border-box; position: relative; flex: none; width: 96px; height: 96px; border-radius: 50%; overflow: hidden;
+  display: grid; place-items: center; background: var(--ea-subtle); border: 1px solid var(--ea-line); cursor: pointer; }
+.ea-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.ea-avatar:focus-visible { outline: var(--ea-focus); outline-offset: 2px; }
+.ea-avatar.is-over { border: 2px dashed var(--ea-brand); }
+.ea-avatar .spinner { position: absolute; }
+.ea-avatar-initials { font: var(--ea-fw-semibold) var(--ea-fs-20)/1 var(--ea-font); color: var(--ea-text-2); }

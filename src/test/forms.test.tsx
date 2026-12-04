@@ -231,3 +231,32 @@ describe("BOQ editor numbering and project rules", () => {
     expect(shiftHours("16:00", "00:00")).toBeNull();
   });
 });
+
+describe("employee list", () => {
+  it("adds an employee in a dialog over the list", async () => {
+    const { ResourceList } = await import("@/screens/ResourceList");
+    const { t } = await import("@/i18n/mk");
+    const EMP = meta("master_data.employees", "/api/v1/people/employees/", [fld("name", "string", { label: "Име" }), fld("surname", "string", { label: "Презиме" })]);
+    routes({});
+    wrap(<ResourceList meta={EMP} />);
+    await userEvent.click((await screen.findAllByRole("button", { name: t.add }))[0]);
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent(t.addNew.toLowerCase());
+    expect(screen.getByLabelText("Име")).toBeInTheDocument();
+  });
+});
+
+describe("errors on fields the form does not show", () => {
+  it("are spelled out with the field's label instead of an unexplained 'fix the marked fields'", async () => {
+    const M = meta("master_data.employees", "/api/v1/people/employees/", [
+      fld("name", "string", { label: "Име" }),
+      fld("legal_entity", "fk", { label: "Правно лице", related: { endpoint: "/api/v1/org/legal-entities/" } }),
+    ]);
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(json({ detail: "Невалидни податоци.", code: "invalid",
+      errors: { legal_entity: ["Нема правно лице за записот."] } }, 400));
+    wrap(<ResourceForm meta={M} onSaved={() => undefined} />);
+    await userEvent.type(screen.getByLabelText("Име"), "Ана");
+    await userEvent.click(screen.getByRole("button", { name: "Зачувај" }));
+    expect(await screen.findByText("Правно лице: Нема правно лице за записот.")).toBeInTheDocument();
+  });
+});
