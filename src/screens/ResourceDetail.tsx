@@ -332,7 +332,7 @@ export function ResourceDetail({ meta, id, variant = "page" }: { meta: ResourceM
   const remove = useDelete(meta.endpoint);
   const invalidate = useInvalidateResource(meta.endpoint);
   const { confirm, dialog } = useConfirm();
-  const { pushRecent } = usePrefs();
+  const { pushRecent, forgetRecent } = usePrefs();
   const { can } = useSession();
   const row = record.data;
   const route = routeFor(meta.endpoint);
@@ -343,6 +343,12 @@ export function ResourceDetail({ meta, id, variant = "page" }: { meta: ResourceM
   useEffect(() => {
     if (row && page) pushRecent({ route: `${route}/${row.id}`, title, kind: meta.title_singular || meta.title });
   }, [row?.id, title]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // a record that is gone or forbidden leaves the recent list (it was opened before a delete or a reset)
+  useEffect(() => {
+    const status = (record.error as { status?: number } | null)?.status;
+    if (status === 404 || status === 403) forgetRecent(`${route}/${id}`);
+  }, [record.error]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const childSpecs = useMemo(() => CHILDREN[meta.key] ?? [], [meta.key]);
   const attachments = useQuery({

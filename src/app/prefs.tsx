@@ -25,9 +25,14 @@ export function writeStore(key: string, value: unknown) {
   }
 }
 
-/** useState persisted under `eacore.<key>`. */
+/** useState persisted under `eacore.<key>`; read again when the key changes (another user signs in). */
 export function useStored<T>(key: string, fallback: T): [T, (v: T | ((prev: T) => T)) => void] {
   const [value, setValue] = useState<T>(() => readStore(key, fallback));
+  const [loadedKey, setLoadedKey] = useState(key);
+  if (loadedKey !== key) {
+    setLoadedKey(key);
+    setValue(readStore(key, fallback));
+  }
   const set = useCallback((v: T | ((prev: T) => T)) => {
     setValue((prev) => {
       const next = typeof v === "function" ? (v as (p: T) => T)(prev) : v;
@@ -59,6 +64,8 @@ interface PrefsValue {
   togglePin: (route: string) => void;
   recent: RecentItem[];
   pushRecent: (item: Omit<RecentItem, "at">) => void;
+  /** Drop a recent record that is gone or no longer visible. */
+  forgetRecent: (route: string) => void;
 }
 
 const PrefsContext = createContext<PrefsValue | null>(null);
@@ -73,8 +80,15 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
   const [density, setDensity] = useStored<Density>("density", "comfortable");
   const [navCollapsed, setNavCollapsed] = useStored("navCollapsed", false);
   const [storedEntity, setEntity] = useStored<number | null>("entity", null);
-  const [pins, setPins] = useStored<string[]>("pins", []);
-  const [recent, setRecent] = useStored<RecentItem[]>("recent", []);
+  // pinned screens and recent records belong to the person signed in (not to the browser), so another
+  // user — or the same name in a reset database — never sees records they cannot open
+  const owner = session?.user ? `${session.user.id}.${session.user.username}` : "anonymous";
+  const [pins, setPins] = useStored<string[]>(`pins.${owner}`, []);
+  const [recent, setRecent] = useStored<RecentItem[]>(`recent.${owner}`, []);
+  useEffect(() => {
+    // the earlier browser-wide lists (before they were per user)
+    try { window.localStorage.removeItem("eacore.pins"); window.localStorage.removeItem("eacore.recent"); } catch { /* storage unavailable */ }
+  }, []);
   const [dark, setDark] = useState(systemDark);
 
   useEffect(() => {
@@ -115,17 +129,22 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
     setRecent((list) => [{ ...item, at: Date.now() }, ...list.filter((r) => r.route !== item.route)].slice(0, 12));
   }, [setRecent]);
 
+  const forgetRecent = useCallback((route: string) => {
+    setRecent((list) => (list.some((r) => r.route === route) ? list.filter((r) => r.route !== route) : list));
+  }, [setRecent]);
+
   const value = useMemo<PrefsValue>(() => ({
     theme, setTheme, resolvedTheme: theme === "system" ? (dark ? "dark" : "light") : theme,
-    density, setDensity, navCollapsed, setNavCollapsed, entity, setEntity, pins, togglePin, recent, pushRecent,
-  }), [theme, setTheme, dark, density, setDensity, navCollapsed, setNavCollapsed, entity, setEntity, pins, togglePin, recent, pushRecent]);
+    density, setDensity, navCollapsed, setNavCollapsed, entity, setEntity, pins, togglePin, recent, pushRecent, forgetRecent,
+  }), [theme, setTheme, dark, density, setDensity, navCollapsed, setNavCollapsed, entity, setEntity, pins, togglePin, recent,
+    pushRecent, forgetRecent]);
   return <PrefsContext.Provider value={value}>{children}</PrefsContext.Provider>;
 }
 
 const FALLBACK: PrefsValue = {
   theme: "system", setTheme: () => undefined, resolvedTheme: "light", density: "comfortable", setDensity: () => undefined,
   navCollapsed: false, setNavCollapsed: () => undefined, entity: null, setEntity: () => undefined,
-  pins: [], togglePin: () => undefined, recent: [], pushRecent: () => undefined,
+  pins: [], togglePin: () => undefined, recent: [], pushRecent: () => undefined, forgetRecent: () => undefined,
 };
 
 /** Preferences; outside the provider (isolated component tests) the defaults. */

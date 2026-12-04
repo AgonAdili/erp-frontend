@@ -348,7 +348,14 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--ea-brand); }
 .table-wrap { overflow: auto; }
 
 /* pipe (StatusBand): stage cells, a click filters the list */
-.ea-band .ea-pipe { margin: 0 var(--ea-panel-pad); }
+/* not .ea-band: that is the design system's 14 px range bar (ea-fe.css), which squeezed this panel */
+.ea-status-band .ea-pipe { margin: 0 var(--ea-panel-pad); }
+/* every stage cell the same size: one equal column per stage (--n), every row as tall as the tallest cell,
+   the cell filling its grid area whatever it holds (a sub line, a long label) */
+.ea-status-band .ea-pipe { grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); grid-auto-rows: 1fr; }
+@media (max-width: 960px) { .ea-status-band .ea-pipe { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); } }
+.ea-pipe > li { display: flex; min-width: 0; }
+.ea-pipe > li > a, .ea-pipe > li > .ea-pipe-cell { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .ea-pipe a, .ea-pipe-cell { display: grid; gap: 2px; padding: var(--ea-sp-3); border-radius: 6px; background: var(--ea-subtle); color: var(--ea-text); text-decoration: none; min-height: 64px; align-content: start; }
 .ea-pipe-cell b { font: 600 var(--ea-fs-20)/1.1 var(--ea-font); } .ea-pipe-cell span { font-size: var(--ea-fs-12); color: var(--ea-text-2); }
 .ea-pipe .is-zero b { color: var(--ea-text-3); } .ea-pipe .is-stop b { color: var(--ea-stop); } .ea-pipe .is-caution b { color: var(--ea-caution); }

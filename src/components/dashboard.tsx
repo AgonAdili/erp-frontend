@@ -62,11 +62,11 @@ export interface BandStage {
  * Stages someone has to act on are caution, problems stop (CORE status colours, only as status). */
 export function StatusBand({ title, stages, total }: { title: string; stages: BandStage[]; total?: ReactNode }) {
   return (
-    <section className="ea-panel ea-band" aria-label={title}>
+    <section className="ea-panel ea-status-band" aria-label={title}>
       <div className="ea-panel-head">
         <div className="ea-panel-ht"><h2 className="ea-panel-title">{title}</h2>{total !== undefined ? <span className="ea-panel-meta">{total}</span> : null}</div>
       </div>
-      <ol className="ea-pipe">
+      <ol className="ea-pipe" style={{ "--n": stages.length } as CSSProperties}>
         {stages.map((s) => {
           const n = s.count ?? 0;
           const tone = s.danger && n > 0 ? " is-stop" : s.attention && n > 0 ? " is-caution" : "";
