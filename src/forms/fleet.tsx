@@ -274,7 +274,7 @@ const vehicle: FormBehaviour = {
     { title: tr("Возило"), fields: ["registration_plates", "category", "make", "model", "year", "color", "vin", "vehicle_status", "legal_entity"] },
     { title: tr("Мерачи и потрошувачка"), fields: ["odometer_km", "hours_meter", "avg_consumption_per_100km", "avg_consumption_per_hr"] },
     { title: tr("Носивост"), fields: ["loading_capacity_kg", "vehicle_weight_kg"] },
-    { title: tr("Шифри и слика"), fields: ["pantheon_id", "erp_asset_code", "photo"] },
+    { title: tr("Шифри и слика"), fields: ["erp_asset_code", "photo"] },
   ],
   derive: (v, changed) => {
     if (!changed.includes("category")) return undefined;

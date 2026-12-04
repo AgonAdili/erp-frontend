@@ -141,6 +141,8 @@ export function displayValue(row: Record<string, unknown>, name: string, type: F
     }
     case "json":
       return typeof value === "string" ? value : JSON.stringify(value);
+    case "multichoice":
+      return Array.isArray(value) ? value.join(", ") : String(value);
     default:
       return typeof value === "object" ? JSON.stringify(value) : String(value);
   }

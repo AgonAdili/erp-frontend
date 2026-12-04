@@ -129,6 +129,25 @@ function BailiffList({ preview }: { preview?: Preview }) {
 // ---------- employee ----------
 
 const LICENCE = ["license_number", "license_expiry_date", "license_categories", "license_document"];
+/** What each licence category covers (E = with a trailer), shown as the option's tooltip. */
+const LICENCE_CATEGORIES = {
+  AM: { hint: tr("Мопеди") },
+  A1: { hint: tr("Лесни мотоцикли (до 125 cm³)") },
+  A2: { hint: tr("Мотоцикли до 35 kW") },
+  A: { hint: tr("Мотоцикли") },
+  B1: { hint: tr("Четирицикли") },
+  B: { hint: tr("Патнички возила") },
+  BE: { hint: tr("Патнички возила со приколка") },
+  C1: { hint: tr("Лесни товарни возила (3,5–7,5 t)") },
+  C1E: { hint: tr("Лесни товарни возила со приколка") },
+  C: { hint: tr("Товарни возила") },
+  CE: { hint: tr("Товарни возила со приколка") },
+  D1: { hint: tr("Мали автобуси (до 16 седишта)") },
+  D1E: { hint: tr("Мали автобуси со приколка") },
+  D: { hint: tr("Автобуси") },
+  DE: { hint: tr("Автобуси со приколка") },
+  F: { hint: tr("Трактори") },
+};
 const BANK = ["salary_paid_via_bank", "daily_salary_paid_via_bank", "bank", "bank_account_number"];
 const MONTHLY = ["net_salary", "salary_paid_via_bank", "monthly_cash"];
 const DAILY = ["daily_net_salary", "daily_salary_paid_via_bank", "daily_cash"];
@@ -142,13 +161,18 @@ const employee: FormBehaviour = {
     { title: tr("Лични податоци"), fields: ["name", "surname", "birth_date", "personal_id", "phone_number", "email",
       "address", "municipality_ref", "municipality", "municipality_code", "photo", "has_drivers_license"] },
     { title: tr("Возачка дозвола"), fields: LICENCE },
-    { title: tr("Податоци за вработувањето"), fields: ["legal_entity", "department", "legacy_company", "position", "hiring_date",
+    { title: tr("Податоци за вработувањето"), fields: ["legal_entity", "department", "position", "hiring_date",
       "leaving_date", "employment_contract_number", "employment_type", "working_hours_per_week", "status", "is_registered"] },
     { title: tr("Податоци за платата"), fields: ["salary_type", "net_salary", "salary_paid_via_bank", "monthly_cash",
       "daily_net_salary", "daily_salary_paid_via_bank", "daily_cash", "meal_included", "meal_price", "bank", "bank_account_number"] },
-    { title: tr("Шифри"), fields: ["pantheon_key"] },
   ],
   avatar: { field: "photo", name: (v) => `${v.name ?? ""} ${v.surname ?? ""}`.trim() },
+  options: { license_categories: LICENCE_CATEGORIES },
+  // the instruction is part of the label (no help line under the options)
+  labels: { license_categories: tr("Категории (Сите категории кои ги има вработениот)") },
+  help: { license_categories: "" },
+  // the categories (two rows) and the licence document share a row
+  widths: { license_categories: "w-6", license_document: "w-6" },
   show: ["working_hours_per_week"],
   virtual: [
     { name: "monthly_cash", label: tr("Плата во готово"), suffix: "MKD", compute: (v) => n(v.net_salary) - n(v.salary_paid_via_bank) },

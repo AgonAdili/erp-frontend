@@ -56,10 +56,10 @@ function PinButton({ route }: { route: string }) {
   );
 }
 
-function SideItem({ g, current, onNavigate }: { g: VisibleGroup; current: boolean; onNavigate: () => void }) {
+function SideItem({ g, current, open, onToggle, onOpen, onNavigate }: {
+  g: VisibleGroup; current: boolean; open: boolean; onToggle: () => void; onOpen: () => void; onNavigate: () => void;
+}) {
   const location = useLocation();
-  const [open, setOpen] = useState(current);
-  useEffect(() => { if (current) setOpen(true); }, [current]);
   const here = location.pathname.replace(/\/+$/, "") || "/";
   const res = `/${resourcePath(location.pathname)}`;
   const subId = `sub-${g.group.key}`;
@@ -68,14 +68,14 @@ function SideItem({ g, current, onNavigate }: { g: VisibleGroup; current: boolea
   return (
     <li className={`ea-side-li${hasSubs ? " has-sub" : ""}${open ? " is-open" : ""}`}>
       <Link to={g.landing} className="ea-side-a" data-module={g.group.module} aria-current={current ? "page" : undefined}
-        title={g.group.label} onClick={onNavigate}>
+        title={g.group.label} onClick={() => { onOpen(); onNavigate(); }}>
         <span className="ea-side-ic" aria-hidden><g.group.icon /></span>
         <span className="ea-side-txt">{g.group.label}</span>
       </Link>
       {hasSubs ? (
         <>
           <button type="button" className="ea-side-exp" aria-expanded={open} aria-controls={subId}
-            aria-label={tr("Подмодули: {0}", g.group.label)} onClick={() => setOpen((o) => !o)}><ChevronDown aria-hidden /></button>
+            aria-label={tr("Подмодули: {0}", g.group.label)} onClick={onToggle}><ChevronDown aria-hidden /></button>
           <ul className="ea-side-sub" id={subId} hidden={!open}>
             {links.map((l) => (
               <li key={l.to}><Link to={l.to} className="ea-side-suba" aria-current={here === l.to ? "page" : undefined} onClick={onNavigate}><span>{l.label}</span></Link></li>
@@ -99,6 +99,9 @@ function Sidebar({ groups, activeKey, open, onClose }: { groups: VisibleGroup[];
   const inbox = useInboxCount();
   const location = useLocation();
   const { navCollapsed, setNavCollapsed } = usePrefs();
+  // one module open at a time: opening another (or navigating into it) collapses the previous one
+  const [openKey, setOpenKey] = useState<string | null>(activeKey || null);
+  useEffect(() => { if (activeKey) setOpenKey(activeKey); }, [activeKey]);
   const top = [
     { to: "/", label: t.home, icon: House, current: location.pathname === "/" },
     { to: "/inbox", label: t.inbox, icon: Inbox, current: location.pathname === "/inbox", count: inbox.data },
@@ -131,7 +134,11 @@ function Sidebar({ groups, activeKey, open, onClose }: { groups: VisibleGroup[];
             <div className="ea-side-grp" key={sec}>
               <p className="ea-side-h">{sec}</p>
               <ul className="ea-side-list">
-                {items.map((g) => <SideItem key={g.group.key} g={g} current={g.group.key === activeKey} onNavigate={onClose} />)}
+                {items.map((g) => (
+                  <SideItem key={g.group.key} g={g} current={g.group.key === activeKey} open={openKey === g.group.key}
+                    onToggle={() => setOpenKey((k) => (k === g.group.key ? null : g.group.key))}
+                    onOpen={() => setOpenKey(g.group.key)} onNavigate={onClose} />
+                ))}
               </ul>
             </div>
           );
@@ -178,18 +185,28 @@ function Breadcrumbs({ group }: { group?: VisibleGroup }) {
 function EntitySwitcher() {
   const { session } = useSession();
   const { entity, setEntity } = usePrefs();
+  const location = useLocation();
+  const navigate = useNavigate();
   const entities = session?.access?.entities ?? [];
   if (entities.length <= 1) return null;
   const current = entities.find((e) => e.id === entity);
+  // the whole app moves to the chosen company; an open record (or form) belongs to the previous one,
+  // so its list opens instead
+  const choose = (id: number) => {
+    if (id === entity) return;
+    setEntity(id);
+    const parts = location.pathname.replace(/^\/+|\/+$/g, "").split("/");
+    if (parts.length > 2) navigate(`/${resourcePath(location.pathname)}`);
+  };
   return (
     <Menu label={t.entity} trigger={
       <button type="button" className="btn btn-ghost ea-top-entity" aria-label={`${t.entity}: ${current?.name ?? ""}`}>
         <Building aria-hidden /><span className="ea-top-entity-t">{current?.short_name || current?.code || t.entity}</span><ChevronDown aria-hidden />
       </button>
     } items={[
-      { heading: true, label: tr("Правно лице за прегледите") },
+      { heading: true, label: tr("Компанија во која работите") },
       ...entities.map((e) => ({
-        label: e.name, icon: e.id === entity ? Check : undefined, hint: e.code, onSelect: () => setEntity(e.id),
+        label: e.name, icon: e.id === entity ? Check : undefined, hint: e.code, onSelect: () => choose(e.id),
       })),
     ]} />
   );

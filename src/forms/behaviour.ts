@@ -76,6 +76,10 @@ export interface FormBehaviour {
   filters?: (name: string, values: Values, ctx: FormContext) => Query | undefined;
   labels?: Record<string, string>;
   help?: Record<string, string>;
+  /** Width of a field in the form grid, in a page and in a dialog alike (otherwise chosen by its type). */
+  widths?: Record<string, "w-3" | "w-6" | "w-8" | "w-12">;
+  /** A description per option of a choice field (its tooltip): field → option value → {hint}. */
+  options?: Record<string, Record<string, Pick<Choice, "hint">>>;
   /** Panels placed after a section (by title) or at the end of the form. */
   panels?: { after?: string; render: (values: Values, ctx: FormContext) => ReactNode }[];
   /** A photo shown first in the form as a round picture; name = whose (initials until uploaded). */

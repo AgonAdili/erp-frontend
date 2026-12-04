@@ -10,6 +10,7 @@ import type { FieldMeta, ResourceMeta, Row } from "@/api/types";
 import { FieldInput } from "@/components/inputs";
 import { RowsEditor, rowsPayload } from "@/components/rows";
 import { useSession } from "@/auth/session";
+import { useEntity } from "@/app/prefs";
 import { Alert, Button, Field, Kbd, Modal, useToast } from "@/components/ui";
 import { t } from "@/i18n/mk";
 import { routeFor, useSave } from "@/meta/hooks";
@@ -33,6 +34,7 @@ export function editableFields(meta: ResourceMeta): FieldMeta[] {
 function widthOf(f: FieldMeta): string {
   switch (f.type) {
     case "text": case "json": case "m2m": case "rows": return "w-12";
+    case "multichoice": return "w-6";
     case "date": case "time": case "integer": case "decimal": return "w-3";
     case "datetime": return "w-3";
     case "boolean": return "w-3";
@@ -62,7 +64,7 @@ function initialValues(fields: FieldMeta[], row?: Row): Record<string, unknown> 
     if (row && f.name in row) values[f.name] = row[f.name];
     else if (f.default !== undefined) values[f.name] = f.default;
     else if (f.type === "boolean") values[f.name] = false;
-    else if (f.type === "m2m" || f.type === "rows") values[f.name] = [];
+    else if (f.type === "m2m" || f.type === "rows" || f.type === "multichoice") values[f.name] = [];
     else values[f.name] = null;
   }
   return values;
@@ -166,6 +168,10 @@ export function ResourceForm({
   const pending = save.isPending || posting;
   const { session } = useSession();
   const myEntities = session?.access?.entities ?? [];
+  // the company chosen in the top bar owns every record made or edited here (the server takes it from the
+  // request); a picker for another company would only be refused
+  const activeEntity = useEntity();
+  const pickEntity = myEntities.length > 1 && activeEntity === null;
   const navigate = useNavigate();
   const toast = useToast();
   const formRef = useRef<HTMLFormElement>(null);
@@ -299,7 +305,7 @@ export function ResourceForm({
   // a field the person can see carries its own error; any other error (a field hidden by the form, the company
   // when there is nothing to choose, the photo, a non-field rule) is spelled out in the alert with its label
   const visible = (f: FieldMeta) => !f.hidden && !behaviour?.hidden?.(f.name, values, ctx)
-    && !(f.name === "legal_entity" && f.type === "fk" && myEntities.length <= 1) && f.name !== behaviour?.avatar?.field;
+    && !(f.name === "legal_entity" && f.type === "fk" && !pickEntity) && f.name !== behaviour?.avatar?.field;
   const fieldErrorNames = new Set(Object.keys(error?.errors ?? {}).filter((k) => fields.some((f) => f.name === k && visible(f))));
   const generalErrors = error
     ? Object.entries(error.errors).filter(([k]) => !fieldErrorNames.has(k)).flatMap(([k, v]) => {
@@ -317,9 +323,12 @@ export function ResourceForm({
     const mustFill = Boolean(behaviour?.required?.(f0.name, values, ctx));
     // a choice list from the form (a text field becomes a picker of server values, e.g. BOQ positions)
     const narrowed = f0.type === "choice" || f0.type === "string" ? behaviour?.choices?.(f0.name, values, ctx) : undefined;
-    const f: FieldMeta = behaviour?.labels?.[f0.name] || behaviour?.help?.[f0.name] || mustFill || narrowed
+    // descriptions of the options, from the form (a copy: the field metadata is shared)
+    const decorate = behaviour?.options?.[f0.name];
+    const f: FieldMeta = behaviour?.labels?.[f0.name] || behaviour?.help?.[f0.name] || mustFill || narrowed || decorate
       ? { ...f0, label: behaviour?.labels?.[f0.name] ?? f0.label, help_text: behaviour?.help?.[f0.name] ?? f0.help_text,
-        required: f0.required || mustFill, nullable: mustFill ? false : f0.nullable, choices: narrowed ?? f0.choices,
+        required: f0.required || mustFill, nullable: mustFill ? false : f0.nullable,
+        choices: (narrowed ?? f0.choices)?.map((c) => (decorate ? { ...c, ...decorate[String(c.value)] } : c)),
         type: narrowed ? "choice" : f0.type }
       : f0;
     const id = `fld-${f.name}`;
@@ -354,9 +363,9 @@ export function ResourceForm({
         );
       }
       // the user's own companies; with one there is nothing to choose (the server applies the default)
-      if (myEntities.length <= 1) return null;
+      if (!pickEntity) return null;
       return (
-        <div key={f.name}>
+        <div key={f.name} className={compact ? "w-6" : widthOf(f)}>
           <Field label={f.label} htmlFor={id} error={err} required>
             <select id={id} className="form-control" value={String(values[f.name] ?? session?.access?.default_entity_id ?? "")}
               onChange={(e) => change(f, Number(e.target.value))}>
@@ -395,12 +404,12 @@ export function ResourceForm({
     ) : (
       <FieldInput id={id} field={f} value={values[f.name]} invalid={fieldErrorNames.has(f.name)}
         initialLabel={row ? (row[`${f.name}_label`] as string | undefined) : undefined}
-        filters={{ ...dependentFilters(f, values, session?.access?.default_entity_id), ...behaviour?.filters?.(f.name, values, ctx) }}
+        filters={{ ...dependentFilters(f, values, activeEntity ?? session?.access?.default_entity_id), ...behaviour?.filters?.(f.name, values, ctx) }}
         disabled={locked?.includes(f.name) || behaviour?.disabled?.(f.name, values, ctx)}
         onChange={(v, picked) => change(f, v, picked)} />
     );
     return (
-      <div key={f.name} className={compact ? (["text", "json", "m2m", "file", "upload"].includes(f.type) ? "w-12" : "w-6") : widthOf(f)}>
+      <div key={f.name} className={behaviour?.widths?.[f.name] ?? (compact ? (["text", "json", "m2m", "file", "upload"].includes(f.type) ? "w-12" : "w-6") : widthOf(f))}>
         {f.type === "boolean" ? (
           // an empty label line and a row as tall as an input: the switch sits level with the inputs beside it,
           // its help text below, in a page or a dialog alike

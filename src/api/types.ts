@@ -57,11 +57,13 @@ export interface Page<T> {
 
 export type FieldType =
   | "string" | "text" | "email" | "url" | "integer" | "decimal" | "boolean" | "date" | "datetime" | "time"
-  | "choice" | "fk" | "m2m" | "file" | "json" | "rows" | "upload";
+  | "choice" | "multichoice" | "fk" | "m2m" | "file" | "json" | "rows" | "upload";
 
 export interface Choice {
   value: string | number;
   label: string;
+  /** What the option means, as a tooltip. */
+  hint?: string;
 }
 
 export interface RelatedRef {

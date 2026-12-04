@@ -1,5 +1,5 @@
 /** Inputs chosen by field metadata type, plus the related-record and file pickers. */
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { FileText, Paperclip, Upload, X } from "@/components/icons";
 
@@ -70,6 +70,27 @@ export function FieldInput({
           ))}
         </select>
       );
+    case "multichoice": {
+      // several codes from a fixed set (e.g. licence categories): each option toggles on or off; the value
+      // keeps the order of the options; the options sit in two even rows, so the field is as wide as its neighbours
+      const picked = Array.isArray(value) ? value.map(String) : [];
+      const options = (field.choices ?? []).map((c) => ({ value: String(c.value), label: c.label, hint: c.hint }));
+      return (
+        <div id={id} className={`ea-seg is-pick is-multi${invalid ? " invalid" : ""}`} role="group" aria-label={field.label}
+          style={{ "--ea-multi-cols": Math.max(1, Math.ceil(options.length / 2)) } as CSSProperties}>
+          {options.map((o) => {
+            const on = picked.includes(o.value);
+            return (
+              <button key={o.value} type="button" aria-pressed={on} disabled={disabled} title={o.hint}
+                aria-label={o.hint ? `${o.label} — ${o.hint}` : undefined}
+                onClick={() => onChange(options.map((x) => x.value).filter((x) => (x === o.value ? !on : picked.includes(x))))}>
+                {o.label}
+              </button>
+            );
+          })}
+        </div>
+      );
+    }
     case "fk":
       return <RelatedSelect id={id} related={field.related} value={value as number | null} disabled={disabled}
         initialLabel={initialLabel} onChange={onChange} invalid={invalid} filters={filters} />;

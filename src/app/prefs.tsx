@@ -1,9 +1,11 @@
 /** Per-person conveniences kept in this browser: theme, row density, the module panel, the active legal
- * entity for overviews, pinned screens and recently opened records. Storage may be unavailable (private
- * windows); everything falls back to defaults. */
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+ * entity (the company the whole app works in), pinned screens and recently opened records. Storage may be
+ * unavailable (private windows); everything falls back to defaults. */
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 
-import { useSession } from "@/auth/session";
+import { setActiveEntity } from "@/api/client";
+import { SESSION_KEY, useSession } from "@/auth/session";
 
 export type Theme = "system" | "light" | "dark";
 export type Density = "comfortable" | "compact";
@@ -80,11 +82,26 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
   const [density, setDensity] = useStored<Density>("density", "comfortable");
   const [navCollapsed, setNavCollapsed] = useStored("navCollapsed", false);
   const [storedEntity, setEntity] = useStored<number | null>("entity", null);
+  // the stored entity only counts while the user still has access to it
+  const entities = session?.access?.entities ?? [];
+  const entity = storedEntity !== null && entities.some((e) => e.id === storedEntity)
+    ? storedEntity : session?.access?.default_entity_id ?? entities[0]?.id ?? null;
+  // set before the screens below render, so their first requests already ask for this company
+  setActiveEntity(entity);
+  // another company: nothing loaded for the previous one may show (or be edited) — every query loads again
+  const queryClient = useQueryClient();
+  const shownEntity = useRef(entity);
+  useEffect(() => {
+    if (shownEntity.current === entity) return;
+    shownEntity.current = entity;
+    void queryClient.resetQueries({ predicate: (q) => q.queryKey[0] !== SESSION_KEY[0] });
+  }, [entity, queryClient]);
   // pinned screens and recent records belong to the person signed in (not to the browser), so another
-  // user — or the same name in a reset database — never sees records they cannot open
+  // user — or the same name in a reset database — never sees records they cannot open; recent records
+  // are per company as well (one company's record does not open in another)
   const owner = session?.user ? `${session.user.id}.${session.user.username}` : "anonymous";
   const [pins, setPins] = useStored<string[]>(`pins.${owner}`, []);
-  const [recent, setRecent] = useStored<RecentItem[]>(`recent.${owner}`, []);
+  const [recent, setRecent] = useStored<RecentItem[]>(`recent.${owner}${entity !== null ? `.${entity}` : ""}`, []);
   useEffect(() => {
     // the earlier browser-wide lists (before they were per user)
     try { window.localStorage.removeItem("eacore.pins"); window.localStorage.removeItem("eacore.recent"); } catch { /* storage unavailable */ }
@@ -115,11 +132,6 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
     if (navCollapsed) document.documentElement.setAttribute("data-side", "mini");
     else document.documentElement.removeAttribute("data-side");
   }, [navCollapsed]);
-
-  // the stored entity only counts while the user still has access to it
-  const entities = session?.access?.entities ?? [];
-  const entity = storedEntity !== null && entities.some((e) => e.id === storedEntity)
-    ? storedEntity : session?.access?.default_entity_id ?? entities[0]?.id ?? null;
 
   const togglePin = useCallback((route: string) => {
     setPins((list) => (list.includes(route) ? list.filter((r) => r !== route) : [...list, route].slice(-12)));
@@ -152,7 +164,7 @@ export function usePrefs(): PrefsValue {
   return useContext(PrefsContext) ?? FALLBACK;
 }
 
-/** The legal entity the overviews show; null lets the server use the user's default. */
+/** The company the app works in (top bar); null lets the server use the user's default. */
 export function useEntity(): number | null {
   return usePrefs().entity;
 }

@@ -52,6 +52,28 @@ function defaultMessage(status: number): string {
 
 let csrfToken = "";
 let onUnauthorized: (() => void) | null = null;
+let activeEntity: number | null = null;
+
+/**
+ * The company (legal entity) the whole app works in, chosen in the top bar. Every request carries it
+ * (X-Legal-Entity) and the server shows and accepts only that company's data. A cookie carries it too, for
+ * what cannot send a header: new windows (prints, PDFs) and the live-event stream.
+ */
+export function setActiveEntity(id: number | null) {
+  if (id === activeEntity) return;
+  activeEntity = id;
+  try {
+    document.cookie = id !== null
+      ? `eacore_entity=${id}; path=/; SameSite=Lax`
+      : "eacore_entity=; path=/; max-age=0; SameSite=Lax";
+  } catch {
+    /* no document (tests) */
+  }
+}
+
+export function getActiveEntity(): number | null {
+  return activeEntity;
+}
 
 export function setCsrfToken(token: string) {
   csrfToken = token;
@@ -93,6 +115,7 @@ export interface RequestOptions {
 export async function request<T = unknown>(path: string, options: RequestOptions = {}): Promise<T> {
   const method = options.method ?? "GET";
   const headers: Record<string, string> = { Accept: "application/json" };
+  if (activeEntity !== null) headers["X-Legal-Entity"] = String(activeEntity);
   let body: BodyInit | undefined;
   if (options.body instanceof FormData) {
     body = options.body;

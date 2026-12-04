@@ -328,6 +328,20 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--ea-brand); }
 .ea-seg.is-pick button { height: 24px; padding: 0 var(--ea-sp-3); border: 0; background: none; color: var(--ea-text-2); font: var(--ea-fw-medium) var(--ea-fs-14)/1 var(--ea-font); cursor: pointer; white-space: nowrap; transition: background var(--ea-dur-2), color var(--ea-dur-2); }
 .ea-seg.is-pick button:hover { color: var(--ea-text); }
 .ea-seg.is-pick button[aria-pressed="true"] { background: var(--ea-brand); color: var(--ea-on-brand); }
+/* several may be picked (licence categories): two even rows of options (--ea-multi-cols = half of them) */
+.ea-seg.is-multi { display: grid; grid-template-columns: repeat(var(--ea-multi-cols, 8), minmax(0, 1fr)); width: 100%; overflow: visible;
+  /* the same box as the file field beside it (.file-drop) */
+  padding: 6px; border: 1px dashed var(--ea-line-strong); border-radius: var(--ea-r-control); background: var(--ea-subtle); }
+.ea-seg.is-multi button { display: inline-flex; align-items: center; justify-content: center; min-width: 0; height: 28px; padding: 0 2px; border-radius: 4px; }
+/* two rows of 28px + the 2px gap + padding + border: a file field in the same section is as tall, so the two
+   boxes side by side are the same height */
+.ea-seg.is-multi { box-sizing: border-box; height: 72px; }
+.form-grid:has(.ea-seg.is-multi) .file-drop { box-sizing: border-box; min-height: 72px; }
+/* a long label over the options may take two lines: the fields of that section line up at the bottom, so the
+   boxes beside each other stay level (each label stays right above its own box) */
+.form-grid:has(.ea-seg.is-multi) > * { align-self: end; }
+.ea-seg.is-multi button:disabled { cursor: default; opacity: .6; }
+.ea-seg.is-multi.invalid { border-color: var(--ea-stop); }
 
 /* tabs inside a page (CORE tabs v6: pill fades in place, chosen = ink) */
 .ea-tabs { display: flex; gap: 2px; padding: 3px; width: fit-content; max-width: 100%; overflow-x: auto; scrollbar-width: none; border: 1px solid var(--ea-line); border-radius: var(--ea-r-button); background: var(--ea-subtle); }
@@ -415,6 +429,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--ea-brand); }
 .ea-side-a .ea-side-n { margin-left: auto; }
 .ea-side-ic .ea-icon { width: 18px; height: 18px; }
 .ea-side-li.has-sub > .ea-side-a { padding-right: 32px; }
+/* collapsed sidebar: the expander is hidden, so no room is kept for it; every icon sits on the same centre line */
+@media (min-width: 961px) { :root[data-side="mini"] .ea-side-li.has-sub > .ea-side-a { padding-right: 0; } }
 .ea-pin { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border: 0; border-radius: 4px; background: none; color: var(--ea-text-3); cursor: pointer; opacity: 0; }
 .ea-side-suba:hover .ea-pin, .ea-side-suba:focus-visible .ea-pin, .ea-pin.is-on, .ea-pin:focus-visible { opacity: 1; }
 .ea-pin.is-on { color: var(--ea-text); } .ea-pin .ea-icon { width: 14px; height: 14px; }
