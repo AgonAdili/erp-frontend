@@ -2,9 +2,10 @@
  * sticky save bar, Ctrl+S, focus on the first error, and a guard against leaving with unsaved changes.
  * Server validation errors land on their fields; a version conflict (409) offers the latest version. */
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useQueries } from "@tanstack/react-query";
 import { UNSAFE_DataRouterContext, useBlocker, useNavigate } from "react-router-dom";
 
-import { ApiError } from "@/api/client";
+import { api, ApiError } from "@/api/client";
 import type { FieldMeta, ResourceMeta, Row } from "@/api/types";
 import { FieldInput } from "@/components/inputs";
 import { RowsEditor, rowsPayload } from "@/components/rows";
@@ -12,6 +13,10 @@ import { useSession } from "@/auth/session";
 import { Alert, Button, Field, Kbd, Modal, useToast } from "@/components/ui";
 import { t } from "@/i18n/mk";
 import { routeFor, useSave } from "@/meta/hooks";
+
+import { FORM_BEHAVIOURS } from "@/forms";
+import { RichText } from "@/forms/RichText";
+import { virtualMeta, type FormContext, type Patch, type Values } from "@/forms/behaviour";
 
 import { AllocationEditor, ALLOCATIONS } from "./allocations";
 import { tr } from "@/i18n";
@@ -122,7 +127,7 @@ function LeaveGuard({ when }: { when: boolean }) {
 }
 
 export function ResourceForm({
-  meta, row, onSaved, onCancel, defaults, compact,
+  meta, row, onSaved, onCancel, defaults, compact, submitTo, locked, submitLabel,
 }: {
   meta: ResourceMeta;
   row?: Row;
@@ -131,20 +136,88 @@ export function ResourceForm({
   defaults?: Record<string, unknown>;
   /** In a dialog or drawer: no sections, no sticky bar. */
   compact?: boolean;
+  /** Send the form somewhere else than the resource (an action that creates this record, e.g. closing a travel
+   * order creates its daily report). */
+  submitTo?: (data: Record<string, unknown>) => Promise<Row>;
+  /** Fields shown but not editable (set by the page). */
+  locked?: string[];
+  submitLabel?: string;
 }) {
   const creating = !row;
+  const behaviour = FORM_BEHAVIOURS[meta.key];
   const fields = useMemo(() => editableFields(meta), [meta]);
-  const [values, setValues] = useState<Record<string, unknown>>(() => ({ ...initialValues(fields, row), ...defaults }));
+  // read-only fields the behaviour shows live (worked out on the page, saved by the server)
+  const shown = useMemo(() => meta.fields.filter((f) => f.read_only && behaviour?.show?.includes(f.name)), [meta, behaviour]);
+  const [values, setValues] = useState<Record<string, unknown>>(() => {
+    const start: Values = { ...initialValues(fields, row), ...initialValues(shown, row) };
+    const ctx0: FormContext = { creating, row, data: {}, touched: new Set(Object.keys(defaults ?? {})) };
+    const first = { ...start, ...(creating ? behaviour?.defaults?.(ctx0) : undefined), ...defaults };
+    return { ...first, ...(behaviour?.derive?.(first, [], ctx0) ?? {}) };
+  });
   const [touched, setTouched] = useState<Set<string>>(() => new Set(Object.keys(defaults ?? {})));
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
   const save = useSave(meta.endpoint);
+  const [posting, setPosting] = useState(false);
+  const pending = save.isPending || posting;
   const { session } = useSession();
   const myEntities = session?.access?.entities ?? [];
   const navigate = useNavigate();
   const toast = useToast();
   const formRef = useRef<HTMLFormElement>(null);
   const dataRouter = useContext(UNSAFE_DataRouterContext);
+
+  // server look-ups of the behaviour (vehicle meters, payroll preview …), loaded again when their inputs change
+  const lookups = behaviour?.lookups ?? [];
+  // look-ups may use what other look-ups returned on the previous render (a work order's date for a conflict check)
+  const lastData = useRef<Record<string, unknown>>({});
+  const baseCtx: FormContext = { creating, row, data: lastData.current, touched };
+  const lookupKeys = lookups.map((l) => {
+    const url = l.url(values, baseCtx);
+    return url ? { url, query: l.query?.(values, baseCtx) } : null;
+  });
+  const results = useQueries({
+    queries: lookups.map((l, i) => ({
+      queryKey: ["form-lookup", l.name, lookupKeys[i]],
+      queryFn: () => api.get<unknown>(lookupKeys[i]!.url, lookupKeys[i]!.query),
+      enabled: Boolean(lookupKeys[i]),
+      staleTime: 15_000,
+    })),
+  });
+  const data: Record<string, unknown> = {};
+  lookups.forEach((l, i) => { data[l.name] = lookupKeys[i] ? results[i].data : undefined; });
+  lastData.current = data;
+  const ctx: FormContext = { ...baseCtx, data, set: (patch) => apply(patch, true) };
+  const ctxRef = useRef(ctx);
+  ctxRef.current = ctx;
+  const valuesRef = useRef(values);
+  valuesRef.current = values;
+
+  /** Set values (a person's change or an auto-fill), then let the behaviour work out what follows. */
+  const apply = (next: Patch, byPerson: boolean) => {
+    const merged = { ...valuesRef.current, ...next };
+    const derived = behaviour?.derive?.(merged, Object.keys(next), ctxRef.current) ?? {};
+    const all = { ...next, ...derived };
+    const changed = Object.keys(all).filter((k) => valuesRef.current[k] !== all[k]);
+    if (!changed.length) return;
+    const out = { ...valuesRef.current, ...all };
+    valuesRef.current = out;
+    setValues(out);
+    setTouched((s) => { const n = new Set(s); changed.forEach((k) => n.add(k)); return n; });
+    if (byPerson || !creating) setDirty(true);
+  };
+
+  // each look-up result is applied once (auto-fill); a result can also change what `derive` works out
+  const appliedRef = useRef<Record<string, string>>({});
+  useEffect(() => {
+    lookups.forEach((l, i) => {
+      const key = JSON.stringify(lookupKeys[i]);
+      const d = results[i]?.data;
+      if (!lookupKeys[i] || d === undefined || appliedRef.current[l.name] === key) return;
+      appliedRef.current[l.name] = key;
+      apply(l.apply?.(d, valuesRef.current, ctxRef.current) ?? {}, false);
+    });
+  });
 
   /** Set a field; clear the pickers that depend on it; copy `fills` from the picked row. */
   const change = (f: FieldMeta, v: unknown, picked?: Row) => {
@@ -157,27 +230,34 @@ export function ResourceForm({
     if (picked) for (const [target, attr] of Object.entries(f.fills ?? {})) {
       if (picked[attr] !== undefined && picked[attr] !== null && picked[attr] !== "") next[target] = picked[attr];
     }
-    setValues((s) => ({ ...s, ...next }));
-    setTouched((s) => { const n = new Set(s); Object.keys(next).forEach((k) => n.add(k)); return n; });
-    setDirty(true);
+    apply(next, true);
   };
-  const setRows = (name: string, v: unknown) => {
-    setValues((s) => ({ ...s, [name]: v }));
-    setTouched((s) => new Set(s).add(name));
-    setDirty(true);
-  };
+  const setRows = (name: string, v: unknown) => apply({ [name]: v }, true);
 
   const submit = async (e?: React.FormEvent) => {
     e?.preventDefault();
-    if (save.isPending) return;
+    if (pending) return;
     setError(null);
+    const blocking = Object.entries(behaviour?.hints?.(values, ctx) ?? {})
+      .filter(([name, h]) => h?.block && !behaviour?.hidden?.(name, values, ctx));
+    if (blocking.length) {
+      toast(tr("Поправете ги означените полиња."), "danger");
+      formRef.current?.querySelector<HTMLElement>(`#fld-${blocking[0][0]}`)?.focus();
+      return;
+    }
     try {
       const payload = toPayload(fields, values, touched, creating);
-      const saved = await save.mutateAsync({
-        id: row?.id,
-        data: Object.values(payload).some((v) => v instanceof File) ? toFormData(payload) : payload,
-        version: row?.version,
-      });
+      let saved: Row;
+      if (submitTo) {
+        setPosting(true);
+        try { saved = await submitTo(payload); } finally { setPosting(false); }
+      } else {
+        saved = await save.mutateAsync({
+          id: row?.id,
+          data: Object.values(payload).some((v) => v instanceof File) ? toFormData(payload) : payload,
+          version: row?.version,
+        });
+      }
       setDirty(false);
       toast(creating ? `${meta.title_singular || t.created}: ${t.created.toLowerCase()}` : t.saved, "success");
       // let the guard see the clean state before navigating
@@ -217,9 +297,38 @@ export function ResourceForm({
     ? Object.entries(error.errors).filter(([k]) => !fields.some((f) => f.name === k)).flatMap(([, v]) => v)
     : [];
 
-  const renderField = (f: FieldMeta): ReactNode => {
+  const hints = behaviour?.hints?.(values, ctx) ?? {};
+  const virtuals = new Map((behaviour?.virtual ?? []).map((v) => [v.name, v]));
+
+  const renderField = (f0: FieldMeta): ReactNode => {
+    if (behaviour?.hidden?.(f0.name, values, ctx)) return null;
+    const mustFill = Boolean(behaviour?.required?.(f0.name, values, ctx));
+    // a choice list from the form (a text field becomes a picker of server values, e.g. BOQ positions)
+    const narrowed = f0.type === "choice" || f0.type === "string" ? behaviour?.choices?.(f0.name, values, ctx) : undefined;
+    const f: FieldMeta = behaviour?.labels?.[f0.name] || behaviour?.help?.[f0.name] || mustFill || narrowed
+      ? { ...f0, label: behaviour?.labels?.[f0.name] ?? f0.label, help_text: behaviour?.help?.[f0.name] ?? f0.help_text,
+        required: f0.required || mustFill, nullable: mustFill ? false : f0.nullable, choices: narrowed ?? f0.choices,
+        type: narrowed ? "choice" : f0.type }
+      : f0;
     const id = `fld-${f.name}`;
-    const err = error?.fieldError(f.name);
+    const hint = hints[f.name];
+    const err = error?.fieldError(f.name) ?? (hint && (hint.tone === "danger" || hint.block) ? hint.text as string : undefined);
+    const helpNode: ReactNode = hint && !(hint.tone === "danger" || hint.block)
+      ? <span className={hint.tone === "warning" ? "tone-warning" : undefined}>{hint.text}</span>
+      : f.help_text || undefined;
+    const virtual = virtuals.get(f.name);
+    if (virtual) {
+      const raw = virtual.compute(values, ctx);
+      const text = raw === null || raw === undefined || raw === ""
+        ? "" : `${typeof raw === "number" ? raw.toFixed(virtual.places ?? 2) : String(raw)}${virtual.suffix ? ` ${virtual.suffix}` : ""}`;
+      return (
+        <div key={f.name} className={compact ? "w-6" : widthOf(f)}>
+          <Field label={f.label} help={helpNode} htmlFor={id}>
+            <input id={id} className="form-control num" readOnly tabIndex={-1} value={text} />
+          </Field>
+        </div>
+      );
+    }
     if (f.name === "legal_entity" && f.type === "fk") {
       // the user's own companies; with one there is nothing to choose (the server applies the default)
       if (myEntities.length <= 1) return null;
@@ -250,24 +359,29 @@ export function ResourceForm({
           {f.help_text ? <p className="small muted" style={{ marginBottom: 8 }}>{f.help_text}</p> : null}
           <RowsEditor field={f} value={(values[f.name] as Record<string, unknown>[]) ?? []}
             errors={(error?.errors as Record<string, unknown> | undefined)?.[f.name]}
+            derive={behaviour?.rows?.[f.name]} show={behaviour?.show}
+            filters={(col) => behaviour?.filters?.(`${f.name}.${col}`, values, ctx)}
             onChange={(v) => setRows(f.name, v)} />
           {typeof (error?.errors as Record<string, unknown> | undefined)?.[f.name] === "string" || (Array.isArray(error?.errors?.[f.name]) && typeof error?.errors?.[f.name]?.[0] === "string")
             ? <div className="ea-field"><span className="error">{String(error?.errors?.[f.name]?.[0] ?? error?.errors?.[f.name])}</span></div> : null}
         </div>
       );
     }
-    const input = (
+    const input = behaviour?.rich?.includes(f.name) ? (
+      <RichText id={id} value={values[f.name]} disabled={f.read_only} onChange={(v) => change(f, v)} />
+    ) : (
       <FieldInput id={id} field={f} value={values[f.name]} invalid={fieldErrorNames.has(f.name)}
         initialLabel={row ? (row[`${f.name}_label`] as string | undefined) : undefined}
-        filters={dependentFilters(f, values, session?.access?.default_entity_id)}
+        filters={{ ...dependentFilters(f, values, session?.access?.default_entity_id), ...behaviour?.filters?.(f.name, values, ctx) }}
+        disabled={locked?.includes(f.name) || behaviour?.disabled?.(f.name, values, ctx)}
         onChange={(v, picked) => change(f, v, picked)} />
     );
     return (
       <div key={f.name} className={compact ? (["text", "json", "m2m", "file", "upload"].includes(f.type) ? "w-12" : "w-6") : widthOf(f)}>
         {f.type === "boolean" ? (
-          <div className="ea-field">{input}{err ? <span className="error" role="alert">{err}</span> : f.help_text ? <span className="help">{f.help_text}</span> : null}</div>
+          <div className="ea-field">{input}{err ? <span className="error" role="alert">{err}</span> : helpNode ? <span className="help">{helpNode}</span> : null}</div>
         ) : (
-          <Field label={f.label} required={f.required && !f.nullable} help={f.help_text || undefined} error={err} htmlFor={id}>
+          <Field label={f.label} required={f.required && !f.nullable} help={helpNode} error={err} htmlFor={id}>
             {input}
           </Field>
         )}
@@ -276,16 +390,31 @@ export function ResourceForm({
   };
 
   // `hidden` fields are API helpers (filled from picked rows): sent, never shown
-  const header = fields.filter((f) => f.type !== "rows" && !f.hidden);
+  const header = [...fields, ...shown, ...(behaviour?.virtual ?? []).map(virtualMeta)].filter((f) => f.type !== "rows" && !f.hidden);
   const nested = fields.filter((f) => f.type === "rows" && !f.hidden);
-  const useSections = !compact && header.length > 8;
-  const sections: [SectionKey, FieldMeta[]][] = useSections
-    ? (Object.keys(SECTION_TITLES) as SectionKey[]).map((k) => [k, header.filter((f) => sectionOf(f) === k)] as [SectionKey, FieldMeta[]]).filter(([, l]) => l.length)
-    : [["main", header]];
+  let sections: [string, FieldMeta[], ReactNode?][];
+  let useSections: boolean;
+  if (behaviour?.sections) {
+    // grouped by topic as the reference form does; anything not placed follows
+    const byName = new Map(header.map((f) => [f.name, f]));
+    const placed = new Set(behaviour.sections.flatMap((s) => s.fields));
+    sections = behaviour.sections.map((s) => [s.title, s.fields.map((x) => byName.get(x)).filter(Boolean) as FieldMeta[], s.note] as [string, FieldMeta[], ReactNode?]);
+    const rest = header.filter((f) => !placed.has(f.name));
+    if (rest.length) sections.push([tr("Останати податоци"), rest]);
+    sections = sections.filter(([, l]) => l.some((f) => !behaviour.hidden?.(f.name, values, ctx)));
+    useSections = sections.length > 1;
+  } else {
+    useSections = !compact && header.length > 8;
+    sections = useSections
+      ? (Object.keys(SECTION_TITLES) as SectionKey[]).map((k) => [SECTION_TITLES[k], header.filter((f) => sectionOf(f) === k)] as [string, FieldMeta[]]).filter(([, l]) => l.length)
+      : [[SECTION_TITLES.main, header]];
+  }
+  const panelsAfter = (title?: string) => (behaviour?.panels ?? []).filter((p) => p.after === title)
+    .map((p, i) => <div key={`panel-${title ?? "end"}-${i}`}>{p.render(values, ctx)}</div>);
 
   return (
     <form ref={formRef} className="form" onSubmit={submit} noValidate>
-      {dataRouter && !compact ? <LeaveGuard when={dirty && !save.isPending} /> : null}
+      {dataRouter && !compact ? <LeaveGuard when={dirty && !pending} /> : null}
       {error?.status === 409 ? (
         <Alert tone="warning" title={tr("Записот е изменет во меѓувреме")}
           action={onCancel ? <Button size="sm" onClick={onCancel}>{tr("Прикажи ја најновата верзија")}</Button> : undefined}>
@@ -296,24 +425,28 @@ export function ResourceForm({
       ) : error ? (
         <Alert tone="danger" title={tr("Записот не е зачуван")}>{tr("Поправете ги означените полиња.")}</Alert>
       ) : null}
-      {sections.map(([key, list]) => (
-        <section key={key} className="form-section" aria-label={useSections ? SECTION_TITLES[key] : undefined}>
-          {useSections ? <h3 className="section-title">{SECTION_TITLES[key]}</h3> : null}
+      {sections.map(([title, list, note]) => (
+        <section key={title} className="form-section" aria-label={useSections ? title : undefined}>
+          {useSections ? <h3 className="section-title">{title}</h3> : null}
+          {note ? <p className="small muted">{note}</p> : null}
           <div className="form-grid">{list.map(renderField)}</div>
+          {panelsAfter(title)}
         </section>
       ))}
       {nested.map((f) => (
         <section key={f.name} className="form-section">
           <h3 className="section-title">{f.label}</h3>
           <div className="form-grid">{renderField(f)}</div>
+          {panelsAfter(f.name)}
         </section>
       ))}
+      {panelsAfter(undefined)}
       <div className={compact ? "row" : "save-bar"} style={compact ? { justifyContent: "flex-end" } : undefined}>
         {!compact && dirty ? <span className="dirty">{t.unsaved}</span> : null}
         {!compact ? <span className="xs muted" style={{ marginLeft: dirty ? 8 : 0 }}><Kbd>Ctrl</Kbd> <Kbd>S</Kbd></span> : null}
         <span className="spacer" />
         <Button onClick={() => (onCancel ? onCancel() : navigate(-1))}>{t.cancel}</Button>
-        <Button type="submit" variant="primary" busy={save.isPending}>{creating ? t.save : t.saveChanges}</Button>
+        <Button type="submit" variant="primary" busy={pending}>{submitLabel ?? (creating ? t.save : t.saveChanges)}</Button>
       </div>
     </form>
   );

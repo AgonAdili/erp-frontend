@@ -9,6 +9,7 @@ import { formatDate, formatDateTime, formatMoney, formatNumber } from "@/lib/for
 import { HBars } from "./dashboard";
 import { Button } from "./ui";
 import { tr } from "@/i18n";
+import { ColumnChart } from "@/charts";
 
 const LABELS: Record<string, string> = {
   rows: tr("Редови"), total: tr("Вкупно"), totals: tr("Вкупно"), count: tr("Број"), amount: tr("Износ"), value: tr("Вредност"),
@@ -129,6 +130,7 @@ export function JsonView({ data, depth = 0, title = "" }: { data: unknown; depth
         {nested.map(([k, v]) => (
           <section key={k} className="stack-sm">
             {depth < 3 ? <h3>{label(k)}</h3> : <strong>{label(k)}</strong>}
+            <SeriesChart name={k} data={v} title={label(k)} />
             <JsonView data={v} depth={depth + 1} title={`${title} ${label(k)}`.trim()} />
           </section>
         ))}
@@ -136,4 +138,21 @@ export function JsonView({ data, depth = 0, title = "" }: { data: unknown; depth
     );
   }
   return <>{scalar("", data)}</>;
+}
+
+const SERIES_KEYS = new Set(["daily", "monthly", "trend", "series"]);
+const SERIES_LABELS: Record<string, string> = { income: tr("Приливи"), expense: tr("Одливи"), result: tr("Резултат") };
+
+/** Time series in a report (day / month rows with a label) as columns above their table, like the reference
+ * report charts (income and expenses by day or month). */
+function SeriesChart({ name, data, title }: { name: string; data: unknown; title: string }) {
+  if (!SERIES_KEYS.has(name) || !Array.isArray(data) || data.length < 2 || !data.every(isRecord)) return null;
+  const rows = data as Record<string, unknown>[];
+  if (!rows.every((r) => typeof r.label === "string")) return null;
+  const keys = Object.keys(rows[0]).filter((k) => k !== "label" && rows.every((r) => isNumberish(r[k]))).slice(0, 4);
+  if (!keys.length) return null;
+  return (
+    <ColumnChart title={title} unit="money" data={rows.map((r) => ({ label: String(r.label), ...Object.fromEntries(keys.map((k) => [k, Number(r[k])])) }))}
+      series={keys.map((k) => ({ key: k, name: SERIES_LABELS[k] ?? label(k) }))} />
+  );
 }

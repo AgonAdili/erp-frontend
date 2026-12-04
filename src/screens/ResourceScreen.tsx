@@ -1,5 +1,6 @@
 /** Route `/:module/:path[/new|/:id]` → the generic list, form or detail of that API resource. */
-import { useParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
+import type { ResourceMeta } from "@/api/types";
 import { ApiError } from "@/api/client";
 import { ErrorState, PageHeader, Panel, Skeleton, SkeletonRows } from "@/components/ui";
 import { t } from "@/i18n/mk";
@@ -15,6 +16,7 @@ export function ResourceScreen({ mode }: { mode: "list" | "new" | "detail" }) {
   const { module = "", path = "", id } = useParams();
   const endpoint = endpointFor(module, path);
   const meta = useMeta(endpoint);
+  const [params] = useSearchParams();
   if (meta.isLoading) {
     return (
       <div className="ea-page">
@@ -33,7 +35,7 @@ export function ResourceScreen({ mode }: { mode: "list" | "new" | "detail" }) {
     return (
       <Page title={`${m.title_singular || m.title}: ${t.addNew.toLowerCase()}`} narrow>
         <PageHeader back={{ to: routeFor(m.endpoint), label: m.title }} title={`${m.title_singular || m.title}`} subtitle={t.addNew} />
-        <Panel><ResourceForm meta={m} /></Panel>
+        <Panel><ResourceForm meta={m} defaults={linkDefaults(m, params)} /></Panel>
       </Page>
     );
   }
@@ -41,4 +43,15 @@ export function ResourceScreen({ mode }: { mode: "list" | "new" | "detail" }) {
     return <div className="ea-page" key={id}><ResourceDetail meta={m} id={id} /></div>;
   }
   return <Page title={m.title}><ResourceList meta={m} /></Page>;
+}
+
+/** `/new?vehicle=5&doc_type=INSURANCE`: a link that starts the form for a record (writable fields only). */
+function linkDefaults(meta: ResourceMeta, params: URLSearchParams): Record<string, unknown> | undefined {
+  const out: Record<string, unknown> = {};
+  for (const f of meta.fields) {
+    const v = params.get(f.name);
+    if (v === null || f.read_only) continue;
+    out[f.name] = f.type === "fk" || f.type === "integer" ? Number(v) : f.type === "boolean" ? v === "true" || v === "1" : v;
+  }
+  return Object.keys(out).length ? out : undefined;
 }

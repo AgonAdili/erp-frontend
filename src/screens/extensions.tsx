@@ -9,13 +9,15 @@ import { api, API_BASE, download } from "@/api/client";
 import type { ResourceMeta, Row } from "@/api/types";
 import { Bullet, Kpi, Kpis, Meter } from "@/components/dashboard";
 import {
-  Alert, Badge, Button, Drawer, EmptyState, ErrorState, Panel, Skeleton, SkeletonPanel, Spinner, statusTone,
+  Alert, Badge, Button, Drawer, EmptyState, ErrorState, Panel, Skeleton, SkeletonPanel, statusTone,
 } from "@/components/ui";
 import { t } from "@/i18n/mk";
 import { formatWhole, formatMoney, formatNumber, num } from "@/lib/format";
 import { useInvalidateResource, useMeta } from "@/meta/hooks";
 
+import { BoqEditor } from "./boqEditor";
 import { OfferItems } from "./offerItems";
+import { PayrollAttendance } from "./payrollDetail";
 import { QuotationCompare } from "./procurement";
 import { ResourceForm } from "./ResourceForm";
 import { ResourceList } from "./ResourceList";
@@ -82,6 +84,7 @@ export const CHILDREN: Record<string, ChildSpec[]> = {
   "offers.offers": [
     { path: "offers/followups", fk: "offer", label: tr("Следења") },
     { path: "offers/approval-log", fk: "offer", label: tr("Тек на одобрување") },
+    { path: "offers/boqs", fk: "offer", label: tr("Предмер") },
   ],
   "work_orders.list": [
     { path: "workorders/resources", fk: "work_order", label: tr("Ресурси") },
@@ -97,12 +100,25 @@ export const CHILDREN: Record<string, ChildSpec[]> = {
     { path: "hr/bailiffs", fk: "employee", label: tr("Извршувања") },
     { path: "hr/disciplinary-actions", fk: "employee", label: tr("Дисциплински мерки") },
     { path: "hr/payroll", fk: "employee", label: tr("Плати") },
+    { path: "hr/attendance", fk: "employee", label: tr("Присуство") },
+    { path: "hr/kpi", fk: "employee", label: tr("KPI по месеци") },
   ],
+  "fleet.drivers": [
+    { path: "fleet/daily-reports", fk: "driver", label: tr("Дневни извештаи") },
+    { path: "fleet/travel-orders", fk: "driver", label: tr("Патни налози") },
+    { path: "fleet/fines", fk: "driver", label: tr("Казни") },
+    { path: "fleet/wheels", fk: "driver", label: tr("Гуми") },
+    { path: "fleet/expenses", fk: "driver", label: tr("Трошоци") },
+  ],
+  "fleet.travel_orders": [{ path: "fleet/expenses", fk: "travel_order", label: tr("Трошоци") }],
   "fleet.vehicles": [
     { path: "fleet/documents", fk: "vehicle", label: tr("Документи") },
     { path: "fleet/schedules", fk: "vehicle", label: tr("Сервиси") },
     { path: "fleet/maintenance", fk: "vehicle", label: tr("Одржување") },
     { path: "fleet/daily-reports", fk: "vehicle", label: tr("Дневни извештаи") },
+    { path: "fleet/fines", fk: "vehicle", label: tr("Казни") },
+    { path: "fleet/wheels", fk: "vehicle", label: tr("Гуми") },
+    { path: "fleet/travel-orders", fk: "vehicle", label: tr("Патни налози") },
   ],
   "accounting.fixed_assets": [
     { path: "assets/ledger", fk: "asset", label: tr("Картица") },
@@ -137,7 +153,7 @@ interface ProjectOverviewData {
   engineers_active: number;
 }
 
-interface BoqData { rows: (Row & { depth: number })[]; total: string }
+interface BoqData { boq: Row | null; rows: (Row & { depth: number })[]; total: string }
 
 function ProjectOverview({ meta, row }: { meta: ResourceMeta; row: Row }) {
   const q = useQuery({ queryKey: ["project-overview", row.id, row.version], queryFn: () => api.get<ProjectOverviewData>(`${meta.endpoint}${row.id}/overview/`) });
@@ -186,32 +202,34 @@ function ProjectOverview({ meta, row }: { meta: ResourceMeta; row: Row }) {
           ))}
         </div>
       ) : null}
-      <Panel title={tr("Предмер")} sub={boq.data ? tr("Вкупно {0} MKD", formatMoney(boq.data.total)) : undefined} flush>
-        {boq.isLoading ? <Spinner /> : !boq.data?.rows.length ? <EmptyState compact title={tr("Проектот нема предмер")} /> : (
-          <div className="table-responsive table-wrap" style={{ maxHeight: 480 }}>
-            <table className="table ea-table compact">
-              <thead><tr><th>{tr("Бр.")}</th><th>{tr("Опис")}</th><th>{tr("Ед.")}</th><th className="num">{tr("Количина")}</th><th className="num">{tr("Ед. цена")}</th><th className="num">{tr("Вкупно")}</th></tr></thead>
-              <tbody>
-                {boq.data.rows.map((r) => {
-                  const heading = r.row_type && r.row_type !== "ITEM";
-                  return (
-                    <tr key={r.id} style={heading ? { background: "var(--ea-subtle)", fontWeight: 600 } : undefined}>
-                      <td className="nowrap">{String(r.number ?? "")}</td>
-                      <td className="wrap" style={{ paddingLeft: 12 + r.depth * 16 }}>{String(r.title ?? r.description ?? "")}</td>
-                      <td>{String(r.unit ?? "")}</td>
-                      <td className="num">{heading ? "" : formatNumber(r.quantity, 2)}</td>
-                      <td className="num">{heading ? "" : formatMoney(r.unit_price)}</td>
-                      <td className="num">{heading ? "" : formatMoney(r.total)}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Panel>
+      {boq.isLoading ? <SkeletonPanel /> : <ProjectBoq meta={meta} row={row} boqId={boq.data?.boq?.id as number | undefined} onCreated={() => void boq.refetch()} />}
     </div>
   );
+}
+
+/** The offer's BOQ edited in place (reference predmer modal of the offer calculation; rows carry a unit cost). */
+function OfferBoq({ meta, row }: { meta: ResourceMeta; row: Row }) {
+  return <BoqEditor config={{ endpoint: "/offers/boq-rows/", link: "predmer", linkId: row.id as number, withCost: true,
+    canEdit: meta.permissions.edit, title: tr("Предмер на понудата") }} />;
+}
+
+/** The project's BOQ edited in place; a project without one gets it with the first click. */
+function ProjectBoq({ meta, row, boqId, onCreated }: { meta: ResourceMeta; row: Row; boqId?: number; onCreated: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const canEdit = meta.permissions.edit;
+  if (!boqId) {
+    return (
+      <Panel title={tr("Предмер")}>
+        <EmptyState compact title={tr("Проектот нема предмер")}>
+          {canEdit ? <Button size="sm" icon={Plus} busy={busy} onClick={async () => {
+            setBusy(true);
+            try { await api.post("/projects/boqs/", { project: row.id, title: String(row.name ?? "") }); onCreated(); } finally { setBusy(false); }
+          }}>{tr("Креирај предмер")}</Button> : null}
+        </EmptyState>
+      </Panel>
+    );
+  }
+  return <BoqEditor config={{ endpoint: "/projects/boq-items/", link: "boq", linkId: boqId, parentField: "parent", versioned: true, canEdit }} />;
 }
 
 // ── partner: approvals and transaction gates ────────────────────────────────
@@ -339,6 +357,10 @@ function PayrollStatutory({ meta, row }: { meta: ResourceMeta; row: Row }) {
   );
 }
 
+function PayrollPanels({ meta, row }: { meta: ResourceMeta; row: Row }) {
+  return <><PayrollStatutory meta={meta} row={row} /><PayrollAttendance meta={meta} row={row} /></>;
+}
+
 function MpinDetail({ meta, row }: { meta: ResourceMeta; row: Row }) {
   const employees = (row.employees as Record<string, unknown>[] | undefined) ?? [];
   const checks = (row.checks as { unreconciled: number[]; missing_municipality: number[]; missing_company_details: string[] }) ??
@@ -404,12 +426,13 @@ export const CUSTOM: Record<string, Extension> = {
   "offers.offers": OfferItems,
   "procurement.rfq": QuotationCompare,
   "budget.budgets": BudgetSummary,
-  "hr.payroll": PayrollStatutory,
+  "hr.payroll": PayrollPanels,
   "hr.mpin": MpinDetail,
+  "offers.boqs": OfferBoq,
   "master_data.projects": ProjectOverview,
   "partners.partners": PartnerOverview,
   "accounting.asset_stocktake": StocktakeSummary,
 };
 
 /** Panels shown above the record's fields (they are what people open the record for). */
-export const PANELS_FIRST = new Set(["master_data.projects", "budget.budgets", "partners.partners", "accounting.asset_stocktake", "hr.payroll"]);
+export const PANELS_FIRST = new Set(["master_data.projects", "offers.boqs", "budget.budgets", "partners.partners", "accounting.asset_stocktake", "hr.payroll"]);

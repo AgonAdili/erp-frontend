@@ -13,6 +13,7 @@ import { MONTHS, t } from "@/i18n/mk";
 import { Page } from "@/layout/Page";
 import { addDays, formatDate, formatNumber, num, todayISO, weekdayName } from "@/lib/format";
 import { tr } from "@/i18n";
+import { attendanceRow, type Schedule } from "@/forms/attendance";
 
 interface DayRow {
   employee: number;
@@ -26,6 +27,10 @@ interface DayRow {
   from_leave: boolean;
   disciplinary_actions: { value: string; label: string }[];
   disciplinary_action?: string;
+  default_check_in: string;
+  default_check_out: string;
+  meal_included: boolean;
+  meal_price: string;
 }
 
 const REASONS: [string, string][] = [
@@ -33,8 +38,9 @@ const REASONS: [string, string][] = [
   ["FUNERAL_LEAVE", tr("Погреб")], ["UNPAID_LEAVE", tr("Неплатено")], ["UNANNOUNCED", tr("Неоправдано")],
 ];
 
-const DEFAULT_IN = "07:00";
-const DEFAULT_OUT = "15:00";
+/** Without a department: 08:00–16:00 (reference Department.normal_start_time / normal_end_time). */
+const DEFAULT_IN = "08:00";
+const DEFAULT_OUT = "16:00";
 
 function SaveBar({ dirty, saving, onSave, children }: { dirty: boolean; saving: boolean; onSave: () => void; children?: React.ReactNode }) {
   return (
@@ -59,9 +65,11 @@ export function AttendanceDay() {
     queryFn: () => api.get<{ rows: DayRow[] }>("/hr/attendance/day/", { date }),
   });
   useEffect(() => { if (q.data) { setRows(q.data.rows); setDirty(false); } }, [q.data]);
-  const update = (i: number, patch: Partial<DayRow>) => { setRows((list) => list.map((r, j) => (j === i ? { ...r, ...patch } : r))); setDirty(true); };
+  const update = (i: number, patch: Partial<DayRow>) => { setRows((list) => list.map((r, j) => (j === i ? attendanceRow(r, patch, r) : r))); setDirty(true); };
+  // each employee's department hours (07:00 or 08:00 – 16:00)
   const fillDefaults = () => {
-    setRows((list) => list.map((r) => (r.from_leave || r.is_missing || r.check_in || r.check_out ? r : { ...r, check_in: DEFAULT_IN, check_out: DEFAULT_OUT })));
+    setRows((list) => list.map((r) => (r.from_leave || r.is_missing || r.check_in || r.check_out ? r
+      : attendanceRow(r, { check_in: r.default_check_in || DEFAULT_IN, check_out: r.default_check_out || DEFAULT_OUT }, r))));
     setDirty(true);
   };
   const go = (days: number) => {
@@ -112,7 +120,7 @@ export function AttendanceDay() {
       </Kpis>
       {error ? <Alert tone="danger" title={tr("Присуството не е зачувано")}>{error}</Alert> : null}
       <Panel flush title={tr("Вработени")} sub={tr("Вработените на одобрено отсуство се пополнуваат автоматски")}
-        actions={<Button size="sm" icon={Clock} disabled={!empty} onClick={fillDefaults}>{tr("Пополни")}{" "}{DEFAULT_IN}–{DEFAULT_OUT}{" "}{tr("за")}{" "}{empty}{" "}{tr("без внес")}</Button>}>
+        actions={<Button size="sm" icon={Clock} disabled={!empty} onClick={fillDefaults}>{tr("Стандардни часови за")}{" "}{empty}{" "}{tr("без внес")}</Button>}>
         {q.isLoading ? <SkeletonRows rows={10} cols={6} /> : q.error ? <ErrorState error={q.error} onRetry={() => void q.refetch()} /> : !rows.length ? (
           <EmptyState title={tr("Нема активни вработени")} />
         ) : (
@@ -195,15 +203,28 @@ export function AttendanceMonth() {
   const toast = useToast();
   const q = useQuery({
     queryKey: ["attendance-month", employee, year, month],
-    queryFn: () => api.get<{ days: MonthDay[] }>("/hr/attendance/month/", { employee, year, month }),
+    queryFn: () => api.get<{ days: MonthDay[] } & Schedule>("/hr/attendance/month/", { employee, year, month }),
     enabled: employee !== null && Boolean(year && month),
   });
   useEffect(() => { if (q.data) { setDays(q.data.days); setDirty(false); } }, [q.data]);
-  const update = (i: number, patch: Partial<MonthDay>) => { setDays((list) => list.map((d, j) => (j === i ? { ...d, ...patch } : d))); setDirty(true); };
+  const schedule = q.data;
+  const [meal, setMeal] = useState("");
+  useEffect(() => { if (q.data) setMeal(num(q.data.meal_price) > 0 ? num(q.data.meal_price).toFixed(2) : ""); }, [q.data]);
+  const update = (i: number, patch: Partial<MonthDay>) => { setDays((list) => list.map((d, j) => (j === i ? attendanceRow(d, patch, schedule) : d))); setDirty(true); };
+  // the department's hours on every working day without a record (reference "apply to all")
   const fillWorkdays = () => {
     setDays((list) => list.map((d) => (!d.is_working_day || d.is_holiday || d.from_leave || d.is_missing || d.check_in || d.check_out ? d
-      : { ...d, check_in: DEFAULT_IN, check_out: DEFAULT_OUT })));
+      : attendanceRow(d, { check_in: schedule?.default_check_in || DEFAULT_IN, check_out: schedule?.default_check_out || DEFAULT_OUT }, schedule))));
     setDirty(true);
+  };
+  // one meal amount on every day with attendance (reference "apply meal to all")
+  const withAttendance = days.filter((d) => !d.from_leave && !d.is_missing && (d.check_in || d.check_out)).length;
+  const applyMeal = () => {
+    const amount = num(meal);
+    if (!(amount >= 0) || meal.trim() === "") return;
+    setDays((list) => list.map((d) => (!d.from_leave && !d.is_missing && (d.check_in || d.check_out) ? { ...d, meal_amount: amount.toFixed(2) } : d)));
+    setDirty(true);
+    toast(tr("Оброк од {0} ден. применет на {1} дена", amount.toFixed(2), withAttendance), "success");
   };
   const shift = (delta: number) => {
     const idx = year * 12 + month - 1 + delta;
@@ -261,7 +282,14 @@ export function AttendanceMonth() {
             <Kpi label={tr("Без внес")} value={formatNumber(unfilled, 0)} tone={unfilled ? "attention" : undefined} />
           </Kpis>
           <Panel flush title={`${MONTHS[month - 1]} ${year}`}
-            actions={<Button size="sm" icon={Clock} disabled={!unfilled} onClick={fillWorkdays}>{tr("Пополни")}{" "}{DEFAULT_IN}–{DEFAULT_OUT}{" "}{tr("за")}{" "}{unfilled}{" "}{tr("работни дена")}</Button>}>
+            actions={<>
+              <Button size="sm" icon={Clock} disabled={!unfilled} onClick={fillWorkdays}>
+                {tr("Стандардни часови")}{" "}{schedule?.default_check_in || DEFAULT_IN}–{schedule?.default_check_out || DEFAULT_OUT}{" "}{tr("за")}{" "}{unfilled}{" "}{tr("работни дена")}
+              </Button>
+              <input className="form-control sm num" inputMode="decimal" style={{ width: 90 }} value={meal}
+                onChange={(e) => setMeal(e.target.value.replace(",", "."))} aria-label={tr("Износ за оброк")} placeholder={tr("Оброк")} />
+              <Button size="sm" disabled={!withAttendance || meal.trim() === ""} onClick={applyMeal}>{tr("Оброк на сите денови со евиденција")}</Button>
+            </>}>
             {q.isLoading ? <SkeletonRows rows={10} cols={6} /> : q.error ? <ErrorState error={q.error} onRetry={() => void q.refetch()} /> : (
               <div className="table-responsive table-wrap" style={{ maxHeight: "calc(100vh - 420px)" }}>
                 <table className="table ea-table compact">

@@ -22,6 +22,7 @@ import { routeFor, useDelete, useInvalidateResource, useRecord } from "@/meta/ho
 
 import { ActionButton, actionApplies, actionKind } from "./actions";
 import { CHILDREN, ChildTable, CUSTOM, HANDLED_ROWS, PANELS_FIRST } from "./extensions";
+import { MapPicker } from "@/forms/MapPicker";
 import { ResourceForm } from "./ResourceForm";
 import { isStatusColumn } from "./ResourceList";
 import { tr } from "@/i18n";
@@ -445,6 +446,7 @@ export function ResourceDetail({ meta, id, variant = "page" }: { meta: ResourceM
               <div className="stack">
                 {Custom && panelsFirst ? <Custom meta={meta} row={row} /> : null}
                 <FieldsPanel meta={meta} row={row} fields={fields} />
+                <LocationMap row={row} />
                 {Custom && !panelsFirst ? <Custom meta={meta} row={row} /> : null}
               </div>
               <div className="detail-side">
@@ -472,4 +474,13 @@ export function ResourceDetail({ meta, id, variant = "page" }: { meta: ResourceM
       )}
     </div>
   );
+}
+
+/** A record with coordinates shows its place (reference request / offer / work order / project pages). */
+const GPS_PAIRS: [string, string][] = [["gps_latitude", "gps_longitude"], ["gps_lat", "gps_lng"]];
+
+function LocationMap({ row }: { row: Row }) {
+  const pair = GPS_PAIRS.find(([a, b]) => Number(row[a]) && Number(row[b]));
+  if (!pair) return null;
+  return <Panel title={tr("Локација")} flush><MapPicker readOnly lat={row[pair[0]]} lng={row[pair[1]]} /></Panel>;
 }

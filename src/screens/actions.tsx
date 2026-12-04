@@ -10,6 +10,9 @@ import { useTrackTask } from "@/components/tasks";
 import { Alert, Button, Field, Modal, Spinner, Switch, useConfirm, useToast } from "@/components/ui";
 import { t } from "@/i18n/mk";
 import { tr } from "@/i18n";
+import { todayISO } from "@/lib/format";
+
+import { ACTION_FORMS } from "./actionForms";
 
 export function actionApplies(action: ActionMeta, row?: Row): boolean {
   if (!action.allowed) return false;
@@ -71,6 +74,8 @@ function initialInputs(inputs: ActionInput[]): Record<string, unknown> {
   for (const i of inputs) {
     if (i.name === "year") values.year = String(now.getFullYear());
     if (i.name === "month") values.month = String(now.getMonth() + 1);
+    // dates of the event start at today (payment, invoice, service date), as the reference forms do
+    if (i.type === "date" && (i.required || ["date", "payment_date", "invoice_date"].includes(i.name))) values[i.name] = todayISO();
   }
   return values;
 }
@@ -84,7 +89,7 @@ function toQuery(values: Record<string, unknown>): Query {
   return q;
 }
 
-export function ActionButton({
+function GenericActionButton({
   meta, action, row, onDone, size = "sm", domId, variant,
 }: {
   meta: ResourceMeta;
@@ -245,4 +250,11 @@ export function ActionButton({
       ) : null}
     </>
   );
+}
+
+/** An action button: a whole form for actions that have one (actionForms.tsx), otherwise the generic dialog. */
+export function ActionButton(props: Parameters<typeof GenericActionButton>[0]) {
+  const Custom = ACTION_FORMS[`${props.meta.key}:${props.action.name}`];
+  if (Custom) return actionApplies(props.action, props.row) ? <Custom {...props} /> : null;
+  return <GenericActionButton {...props} />;
 }

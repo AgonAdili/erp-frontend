@@ -457,3 +457,10 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--ea-brand); }
 /* phones: the bottom nav covers 60px */
 @media (max-width: 640px) { .ea-main { padding-bottom: calc(var(--ea-page-pad) + 60px); } .ea-top-me-t, .ea-top-new, .ea-top-entity-t { display: none; } }
 @keyframes spin { to { rotate: 360deg; } }
+
+/* map picker (forms/MapPicker.tsx): a pin on OpenStreetMap for GPS fields */
+.ea-map { height: 300px; border: 1px solid var(--ea-line); border-radius: var(--ea-r-control); background: var(--ea-subtle); }
+.ea-map-pin { background: var(--ea-stop); border: 3px solid var(--ea-surface); border-radius: 50%; }
+/* formatted text (forms/RichText.tsx) */
+.ea-rich .ql-container { min-height: 220px; font: inherit; }
+.ea-rich .ql-toolbar, .ea-rich .ql-container { border-color: var(--ea-line); }

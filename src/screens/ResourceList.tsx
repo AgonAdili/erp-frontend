@@ -456,7 +456,17 @@ export function ResourceList({ meta, baseQuery, embedded, headerExtra }: {
       {selected.length && bulkAllowed ? (
         <div className="bulk-bar" role="region" aria-label={t.selected}>
           <span className="small strong">{selected.length} {t.selected}</span>
-          {meta.bulk_actions.map((b) => <Button key={b.name} size="sm" onClick={() => runBulk(b.name, b.label)}>{b.label}</Button>)}
+          {meta.bulk_actions.map((b) => {
+            // only when every selected row is in a state the action applies to (e.g. approve drafts only)
+            const misfit = Object.keys(b.when ?? {}).length > 0 && selected.some((id) => {
+              const r = rows.find((x) => x.id === id);
+              return r && !Object.entries(b.when!).every(([f, vals]) => vals.includes(String(r[f] ?? "")));
+            });
+            return (
+              <Button key={b.name} size="sm" disabled={misfit} onClick={() => runBulk(b.name, b.label)}
+                title={misfit ? tr("Не важи за сите избрани записи") : undefined}>{b.label}</Button>
+            );
+          })}
           {meta.permissions.delete ? <Button size="sm" variant="danger" icon={Trash2} onClick={() => runBulk("delete", t.delete)}>{t.delete}</Button> : null}
           <IconButton label={tr("Откажи избор")} icon={X} size="sm" onClick={() => setSelected([])} style={{ color: "inherit" }} />
         </div>

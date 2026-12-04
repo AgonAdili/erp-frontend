@@ -2,6 +2,7 @@
  * both with totals for numeric columns. */
 import { Plus, Trash2 } from "@/components/icons";
 
+import type { Query } from "@/api/client";
 import type { FieldMeta, Row } from "@/api/types";
 import { t } from "@/i18n/mk";
 import { displayValue, formatMoney, formatNumber, isNumericType, num } from "@/lib/format";
@@ -28,13 +29,23 @@ function totalsRow(cols: FieldMeta[], rows: RowValue[]) {
   return sum.some((s) => s !== null) ? sum : null;
 }
 
-export function RowsEditor({ field, value, onChange, errors }: {
+export function RowsEditor({ field, value, onChange, errors, derive, show = [], filters }: {
   field: FieldMeta; value: RowValue[]; onChange: (rows: RowValue[]) => void; errors?: unknown;
+  /** Values worked out in a row after a change (line total = quantity × price). */
+  derive?: (row: RowValue, changed: string) => RowValue | undefined;
+  /** Read-only columns to show (filled by `derive`). */
+  show?: string[];
+  /** List filters of a related column's picker (BOQ items of the form's project). */
+  filters?: (column: string) => Query | undefined;
 }) {
-  const cols = editableChildren(field);
+  const cols = (field.children ?? []).filter((c) => !HIDDEN.has(c.name) && (!c.read_only || show.includes(c.name)));
   const rows = Array.isArray(value) ? value : [];
   const rowErrors = Array.isArray(errors) ? (errors as Record<string, string[]>[]) : [];
-  const update = (i: number, name: string, v: unknown) => onChange(rows.map((r, j) => (j === i ? { ...r, [name]: v } : r)));
+  const update = (i: number, name: string, v: unknown) => onChange(rows.map((r, j) => {
+    if (j !== i) return r;
+    const next = { ...r, [name]: v };
+    return { ...next, ...(derive?.(next, name) ?? {}) };
+  }));
   const sums = totalsRow(cols, rows);
   return (
     <div className="stack-sm rows-editor">
@@ -58,7 +69,7 @@ export function RowsEditor({ field, value, onChange, errors }: {
                         <input type="checkbox" checked={Boolean(r[c.name])} aria-label={`${c.label} ${i + 1}`}
                           onChange={(e) => update(i, c.name, e.target.checked)} />
                       ) : (
-                        <FieldInput field={c} value={r[c.name]} onChange={(v) => update(i, c.name, v)}
+                        <FieldInput field={c} value={r[c.name]} onChange={(v) => update(i, c.name, v)} filters={filters?.(c.name)}
                           invalid={Boolean(rowErrors[i]?.[c.name])} initialLabel={r[`${c.name}_label`] as string | undefined} />
                       )}
                       {rowErrors[i]?.[c.name] ? <div className="ea-field"><span className="error">{rowErrors[i][c.name][0]}</span></div> : null}

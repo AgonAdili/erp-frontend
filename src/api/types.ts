@@ -156,7 +156,7 @@ export interface ResourceMeta {
   ordering: string[];
   ordering_fields: string[] | null;
   actions: ActionMeta[];
-  bulk_actions: { name: string; label: string; perm: string }[];
+  bulk_actions: { name: string; label: string; perm: string; when?: Record<string, string[]> }[];
   export_formats: string[];
   entity_scoped: boolean;
   form_layout: unknown;

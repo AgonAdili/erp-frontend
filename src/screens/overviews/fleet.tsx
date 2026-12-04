@@ -9,6 +9,7 @@ import { Badge, EmptyState, LinkButton, Panel, Segmented } from "@/components/ui
 import { formatWhole, formatDate, formatDateTime, formatMoney, formatNumber, num } from "@/lib/format";
 
 import { Overview } from "./common";
+import { FleetAlerts } from "./fleetAlerts";
 import { tr } from "@/i18n";
 
 type Money = string;
@@ -80,6 +81,7 @@ export function FleetOverview() {
               <Kpi label={tr("Возачо-денови")} value={formatNumber(d.drivers.total, 0)} delta={d.drivers.change_pct} sub={tr("наспроти претходниот период")} trend={d.series.drivers.map(num)} />
               <Kpi label={tr("Инциденти")} value={formatNumber(d.incidents.count, 0)} sub={tr("штета {0} MKD", formatMoney(d.incidents.total))} tone={d.incidents.count ? "attention" : undefined} />
             </Kpis>
+            <FleetAlerts />
             <div className="grid-2">
               <Panel title={tr("Гориво")} sub={tr("Купено и потрошено, MKD")}>
                 <ColumnChart title={tr("Купено и потрошено гориво")} data={series(d, [["fuel_bought", ""], ["fuel_consumed", ""]])}

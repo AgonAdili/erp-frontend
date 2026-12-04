@@ -22,7 +22,7 @@ export interface StoredFileRef {
 type Value = unknown;
 
 export function FieldInput({
-  field, value, onChange, invalid, id, initialLabel, filters,
+  field, value, onChange, invalid, id, initialLabel, filters, disabled: locked,
 }: {
   field: FieldMeta;
   value: Value;
@@ -32,9 +32,11 @@ export function FieldInput({
   initialLabel?: string;
   /** Extra list filters for a related picker (dependent fields). */
   filters?: Query;
+  /** Locked by another field of the form. */
+  disabled?: boolean;
 }) {
   const cls = `form-control${invalid ? " invalid" : ""}`;
-  const disabled = field.read_only;
+  const disabled = field.read_only || Boolean(locked);
   const str = value === null || value === undefined ? "" : String(value);
   const aria = { "aria-invalid": invalid || undefined };
   switch (field.type) {
@@ -72,7 +74,7 @@ export function FieldInput({
       return <RelatedSelect id={id} related={field.related} value={value as number | null} disabled={disabled}
         initialLabel={initialLabel} onChange={onChange} invalid={invalid} filters={filters} />;
     case "m2m":
-      return <RelatedMulti related={field.related} value={(value as number[]) ?? []} disabled={disabled} onChange={onChange} id={id} />;
+      return <RelatedMulti related={field.related} value={(value as number[]) ?? []} disabled={disabled} onChange={onChange} id={id} filters={filters} />;
     case "file":
       return <FileInput value={value as StoredFileRef | number | null} disabled={disabled} onChange={onChange} image={field.image} id={id} />;
     case "upload":
@@ -222,14 +224,14 @@ function ChipLabel({ endpoint, id, known }: { endpoint?: string; id: number; kno
   return <>{known ?? (q.data ? rowLabel(q.data) : `#${id}`)}</>;
 }
 
-export function RelatedMulti({ related, value, onChange, disabled, id }: {
-  related?: RelatedRef; value: number[]; onChange: (v: number[]) => void; disabled?: boolean; id?: string;
+export function RelatedMulti({ related, value, onChange, disabled, id, filters }: {
+  related?: RelatedRef; value: number[]; onChange: (v: number[]) => void; disabled?: boolean; id?: string; filters?: Query;
 }) {
   const [labels, setLabels] = useState<Record<number, string>>({});
   return (
     <div className="stack-sm">
       {!disabled ? (
-        <RelatedSelect id={id} related={related} value={null} placeholder={`${t.add}…`} onChange={(next, row) => {
+        <RelatedSelect id={id} related={related} value={null} placeholder={`${t.add}…`} filters={filters} onChange={(next, row) => {
           if (next && !value.includes(next)) {
             onChange([...value, next]);
             if (row) setLabels((l) => ({ ...l, [next]: rowLabel(row) }));
