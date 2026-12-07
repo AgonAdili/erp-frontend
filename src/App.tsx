@@ -11,6 +11,7 @@ import { AppShell } from "@/layout/AppShell";
 import { NotFound } from "@/layout/NotFound";
 import { REDIRECTS } from "@/nav/modules";
 import { Login } from "@/screens/Login";
+import { tr } from "@/i18n";
 
 function named<T extends Record<string, ComponentType<never>>>(loader: () => Promise<T>, name: keyof T) {
   return lazy(async () => ({ default: (await loader())[name] as ComponentType }));
@@ -63,13 +64,13 @@ class ErrorBoundary extends Component<{ children: ReactNode; resetKey: string },
     if (!this.state.error) return this.props.children;
     const chunk = /dynamically imported module|Failed to fetch|Loading chunk/i.test(this.state.error.message);
     return (
-      <div className="page">
-        <EmptyState heading icon={AlertTriangle} title={chunk ? "Достапна е нова верзија" : "Екранот не може да се прикаже"}
+      <div className="ea-page">
+        <EmptyState heading icon={AlertTriangle} title={chunk ? tr("Достапна е нова верзија") : tr("Екранот не може да се прикаже")}
           action={<div className="row">
-            <Button variant="primary" onClick={() => window.location.reload()}>Вчитај повторно</Button>
+            <Button variant="primary" onClick={() => window.location.reload()}>{tr("Вчитај повторно")}</Button>
             <LinkButton to="/">{t.goHome}</LinkButton>
           </div>}>
-          {chunk ? "Апликацијата е ажурирана. Вчитајте ја страницата повторно." : "Настана неочекувана грешка. Вчитајте ја страницата повторно; ако грешката се повтори, известете го администраторот."}
+          {chunk ? tr("Апликацијата е ажурирана. Вчитајте ја страницата повторно.") : tr("Настана неочекувана грешка. Вчитајте ја страницата повторно; ако грешката се повтори, известете го администраторот.")}
         </EmptyState>
       </div>
     );

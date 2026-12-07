@@ -73,7 +73,7 @@ describe("ResourceForm", () => {
     await userEvent.type(screen.getByLabelText(/Почетен датум/), "06032026");
     expect(screen.getByLabelText(/Почетен датум/)).toHaveValue("06.03.2026");
     await userEvent.click(screen.getByRole("button", { name: "Зачувај" }));
-    expect(await screen.findByText(/годишната квота/, { selector: ".error" })).toHaveTextContent("годишната квота");
+    expect(await screen.findByText(/годишната квота/, { selector: ".ea-field-err, .error" })).toHaveTextContent("годишната квота");
     const [url, init] = fetchMock.mock.calls[0];
     expect(String(url)).toBe("/api/v1/hr/leaves/");
     expect(JSON.parse(String(init!.body))).toEqual({ category: "PAID", start_date: "2026-03-06" });

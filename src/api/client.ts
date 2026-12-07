@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 /**
  * The one way the SPA talks to the API.
  *
@@ -39,19 +40,41 @@ export class ApiError extends Error {
 }
 
 function defaultMessage(status: number): string {
-  if (status === 0) return "Нема врска со серверот. Проверете ја мрежата и обидете се повторно.";
-  if (status === 401) return "Сесијата истече. Најавете се повторно.";
-  if (status === 403) return "Немате дозвола за оваа акција.";
-  if (status === 404) return "Записот не е пронајден.";
-  if (status === 409) return "Записот е изменет од друг корисник. Освежете и обидете се повторно.";
-  if (status === 428) return "Потребна е верзијата на записот.";
-  if (status === 429) return "Премногу барања. Обидете се повторно подоцна.";
-  if (status >= 500) return "Грешка на серверот. Обидете се повторно.";
-  return "Барањето не успеа.";
+  if (status === 0) return tr("Нема врска со серверот. Проверете ја мрежата и обидете се повторно.");
+  if (status === 401) return tr("Сесијата истече. Најавете се повторно.");
+  if (status === 403) return tr("Немате дозвола за оваа акција.");
+  if (status === 404) return tr("Записот не е пронајден.");
+  if (status === 409) return tr("Записот е изменет од друг корисник. Освежете и обидете се повторно.");
+  if (status === 428) return tr("Потребна е верзијата на записот.");
+  if (status === 429) return tr("Премногу барања. Обидете се повторно подоцна.");
+  if (status >= 500) return tr("Грешка на серверот. Обидете се повторно.");
+  return tr("Барањето не успеа.");
 }
 
 let csrfToken = "";
 let onUnauthorized: (() => void) | null = null;
+let activeEntity: number | null = null;
+
+/**
+ * The company (legal entity) the whole app works in, chosen in the top bar. Every request carries it
+ * (X-Legal-Entity) and the server shows and accepts only that company's data. A cookie carries it too, for
+ * what cannot send a header: new windows (prints, PDFs) and the live-event stream.
+ */
+export function setActiveEntity(id: number | null) {
+  if (id === activeEntity) return;
+  activeEntity = id;
+  try {
+    document.cookie = id !== null
+      ? `eacore_entity=${id}; path=/; SameSite=Lax`
+      : "eacore_entity=; path=/; max-age=0; SameSite=Lax";
+  } catch {
+    /* no document (tests) */
+  }
+}
+
+export function getActiveEntity(): number | null {
+  return activeEntity;
+}
 
 export function setCsrfToken(token: string) {
   csrfToken = token;
@@ -93,6 +116,7 @@ export interface RequestOptions {
 export async function request<T = unknown>(path: string, options: RequestOptions = {}): Promise<T> {
   const method = options.method ?? "GET";
   const headers: Record<string, string> = { Accept: "application/json" };
+  if (activeEntity !== null) headers["X-Legal-Entity"] = String(activeEntity);
   let body: BodyInit | undefined;
   if (options.body instanceof FormData) {
     body = options.body;

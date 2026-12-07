@@ -9,6 +9,10 @@ import { JsonView } from "@/components/JsonView";
 import { useTrackTask } from "@/components/tasks";
 import { Alert, Button, Field, Modal, Spinner, Switch, useConfirm, useToast } from "@/components/ui";
 import { t } from "@/i18n/mk";
+import { tr } from "@/i18n";
+import { todayISO } from "@/lib/format";
+
+import { ACTION_FORMS } from "./actionForms";
 
 export function actionApplies(action: ActionMeta, row?: Row): boolean {
   if (!action.allowed) return false;
@@ -29,8 +33,8 @@ function actionUrl(meta: ResourceMeta, action: ActionMeta, row?: Row) {
 }
 
 const INPUT_LABELS: Record<string, string> = {
-  reason: "Причина", comment: "Коментар", note: "Белешка", payment_date: "Датум на плаќање", date: "Датум",
-  amount: "Износ", status: "Статус", source: "Извор", file: "Датотека", year: "Година", month: "Месец",
+  reason: tr("Причина"), comment: tr("Коментар"), note: tr("Белешка"), payment_date: tr("Датум на плаќање"), date: tr("Датум"),
+  amount: tr("Износ"), status: tr("Статус"), source: tr("Извор"), file: tr("Датотека"), year: tr("Година"), month: tr("Месец"),
 };
 
 function InputControl({ input, value, onChange }: { input: ActionInput; value: unknown; onChange: (v: unknown) => void }) {
@@ -41,14 +45,14 @@ function InputControl({ input, value, onChange }: { input: ActionInput; value: u
       return <DateInput id={id} value={str} onChange={(v) => onChange(v ?? "")} />;
     case "number":
     case "decimal":
-      return <input id={id} className="input num" inputMode="decimal" value={str} onChange={(e) => onChange(e.target.value.replace(",", "."))} />;
+      return <input id={id} className="form-control num" inputMode="decimal" value={str} onChange={(e) => onChange(e.target.value.replace(",", "."))} />;
     case "boolean":
       return <Switch id={id} checked={Boolean(value)} onChange={onChange} label={input.label ?? INPUT_LABELS[input.name] ?? input.name} />;
     case "file":
       return <FileInput value={(value as StoredFileRef) ?? null} onChange={onChange} />;
     case "choice":
       return (
-        <select id={id} className="input" value={str} onChange={(e) => onChange(e.target.value)}>
+        <select id={id} className="form-control" value={str} onChange={(e) => onChange(e.target.value)}>
           <option value="">{t.choose}</option>
           {(input.choices ?? []).map((c) => <option key={String(c.value)} value={String(c.value)}>{c.label}</option>)}
         </select>
@@ -58,9 +62,9 @@ function InputControl({ input, value, onChange }: { input: ActionInput; value: u
     case "refs":
       return <RelatedMulti related={{ endpoint: input.endpoint }} value={(value as number[]) ?? []} onChange={onChange} />;
     case "text":
-      return <textarea id={id} className="input" value={str} onChange={(e) => onChange(e.target.value)} />;
+      return <textarea id={id} className="form-control" value={str} onChange={(e) => onChange(e.target.value)} />;
     default:
-      return <input id={id} className="input" value={str} onChange={(e) => onChange(e.target.value)} />;
+      return <input id={id} className="form-control" value={str} onChange={(e) => onChange(e.target.value)} />;
   }
 }
 
@@ -70,6 +74,8 @@ function initialInputs(inputs: ActionInput[]): Record<string, unknown> {
   for (const i of inputs) {
     if (i.name === "year") values.year = String(now.getFullYear());
     if (i.name === "month") values.month = String(now.getMonth() + 1);
+    // dates of the event start at today (payment, invoice, service date), as the reference forms do
+    if (i.type === "date" && (i.required || ["date", "payment_date", "invoice_date"].includes(i.name))) values[i.name] = todayISO();
   }
   return values;
 }
@@ -83,7 +89,7 @@ function toQuery(values: Record<string, unknown>): Query {
   return q;
 }
 
-export function ActionButton({
+function GenericActionButton({
   meta, action, row, onDone, size = "sm", domId, variant,
 }: {
   meta: ResourceMeta;
@@ -175,7 +181,7 @@ export function ActionButton({
       return;
     }
     if (action.confirm || action.danger) {
-      const ok = await confirm({ title: action.label, text: action.confirm || "Дали сте сигурни?", confirmLabel: action.label, danger: action.danger });
+      const ok = await confirm({ title: action.label, text: action.confirm || tr("Дали сте сигурни?"), confirmLabel: action.label, danger: action.danger });
       if (!ok) return;
     }
     await runAction({});
@@ -200,7 +206,7 @@ export function ActionButton({
           footer={
             kind === "report" ? (
               <>
-                {inputs.length ? <Button variant="primary" busy={busy} disabled={missing.length > 0} onClick={runReport}>Прикажи извештај</Button> : null}
+                {inputs.length ? <Button variant="primary" busy={busy} disabled={missing.length > 0} onClick={runReport}>{tr("Прикажи извештај")}</Button> : null}
                 <Button onClick={() => setOpen(false)}>{t.close}</Button>
               </>
             ) : result !== undefined ? (
@@ -219,9 +225,9 @@ export function ActionButton({
           <div className="stack">
             {generalError ? <Alert tone="danger">{generalError}</Alert> : null}
             {(result === undefined || kind === "report") && inputs.length ? (
-              <div className="form-fields">
+              <div className="grid-2" style={{ gap: 14 }}>
                 {inputs.map((input) => input.type === "boolean" ? (
-                  <div key={input.name} className="field justify-end">
+                  <div key={input.name} className="ea-field" style={{ justifyContent: "flex-end" }}>
                     <InputControl input={input} value={values[input.name]} onChange={(val) => setValues((s) => ({ ...s, [input.name]: val }))} />
                   </div>
                 ) : (
@@ -244,4 +250,11 @@ export function ActionButton({
       ) : null}
     </>
   );
+}
+
+/** An action button: a whole form for actions that have one (actionForms.tsx), otherwise the generic dialog. */
+export function ActionButton(props: Parameters<typeof GenericActionButton>[0]) {
+  const Custom = ACTION_FORMS[`${props.meta.key}:${props.action.name}`];
+  if (Custom) return actionApplies(props.action, props.row) ? <Custom {...props} /> : null;
+  return <GenericActionButton {...props} />;
 }

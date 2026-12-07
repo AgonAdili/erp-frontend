@@ -1,6 +1,6 @@
-/** The board frame every module opens on (branding_rules/04 §3 "Board"): the board bar (company, "Ажурирано
- * пред …", refresh, the one create action), the greeting (date and the module title), then the board's own
- * figures and numbered sections. The module's lists are the module tabs above. */
+/** The board frame every module opens on (branding_rules/04 §3 "Board"): the date and the module title as the
+ * greeting, which company it covers ("Сите друштва" when the data is shared), "Ажурирано пред …", refresh and the
+ * one create action; then the board's own figures and numbered sections. The module's lists are the module tabs above. */
 import type { ReactNode } from "react";
 import { RefreshCw } from "@/components/icons";
 
@@ -10,6 +10,7 @@ import { ErrorState, IconButton, PageHeader, SkeletonPanel } from "@/components/
 import { t } from "@/i18n/mk";
 import { Page } from "@/layout/Page";
 import { formatLongDate, formatRelative } from "@/lib/format";
+import { tr } from "@/i18n";
 import { useMeta } from "@/meta/hooks";
 
 export function useEntityName(): string {
@@ -38,20 +39,19 @@ export function Overview<T>({ title, subtitle, actions, q, children, entityScope
   entityScoped?: boolean;
 }) {
   const entity = useEntityName();
-  const sub = subtitle ?? (entityScoped ? entity : "Сите друштва");
+  const sub = subtitle ?? (entityScoped ? entity : tr("Сите друштва"));
   return (
-    <Page title={title}>
-      <div className="page-block">
-        <div className="board-bar">
+    <Page title={title} board>
+      <PageHeader display title={title} eyebrow={formatLongDate(new Date())}
+        subtitle={<span className="row-tight" style={{ flexWrap: "wrap" }}>
           {sub ? <span>{sub}</span> : null}
-          {q.dataUpdatedAt ? <span className="muted">{t.updated} {formatRelative(new Date(q.dataUpdatedAt).toISOString())}</span> : null}
-          <IconButton label={t.refresh} icon={RefreshCw} size="sm" onClick={() => void q.refetch()}
-            className={q.isFetching ? "spinning" : undefined} disabled={q.isFetching} />
-          <span className="spacer" />
+          {q.dataUpdatedAt ? <span className="xs muted">· {t.updated} {formatRelative(new Date(q.dataUpdatedAt).toISOString())}</span> : null}
+        </span>}
+        actions={<>
           {actions}
-        </div>
-        <PageHeader display title={title} eyebrow={formatLongDate(new Date())} />
-      </div>
+          <IconButton label={t.refresh} icon={RefreshCw} variant="default" onClick={() => void q.refetch()}
+            className={q.isFetching ? "spinning" : undefined} disabled={q.isFetching} />
+        </>} />
       {q.isLoading ? <OverviewSkeleton /> : q.error ? <ErrorState error={q.error} onRetry={() => void q.refetch()} /> : q.data !== undefined ? children(q.data) : null}
     </Page>
   );

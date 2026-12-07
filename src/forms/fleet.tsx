@@ -1,0 +1,335 @@
+/** Fleet forms as the reference app fills them in: vehicle meters and norms from the vehicle, km / hours worked,
+ * fuel total and expected consumption, km or hours by vehicle category, odometer checks, line totals with VAT,
+ * travel-order capacity, open-order and document checks, fine due date. */
+import { addDays, formatWhole, todayISO } from "@/lib/format";
+import { tr } from "@/i18n";
+
+import { blank, changedAny, dec, idOf, n, type FormBehaviour, type FormContext, type Hint, type Values } from "./behaviour";
+import { TotalsPanel } from "./panels";
+
+interface Metrics {
+  odometer_km: number;
+  hours_meter: number;
+  category: string;
+  avg_consumption_per_100km: number;
+  avg_consumption_per_hr: number;
+}
+
+const VAT = 0.18;
+const metricsOf = (ctx: FormContext) => ctx.data.metrics as Metrics | undefined;
+const isEquipment = (ctx: FormContext) => metricsOf(ctx)?.category === "EQUIPMENT";
+const metricsLookup = {
+  name: "metrics",
+  url: (v: Values) => (idOf(v.vehicle) ? `/assets/vehicles/${idOf(v.vehicle)}/metrics/` : null),
+};
+const ROAD_VEHICLES = { category__in: "TRUCK,TRAILER,VAN,CAR" };
+
+// ---------- daily report ----------
+
+const ACTIVE_ONLY = new Set([
+  "driver", "project", "km_start", "km_end", "km_worked", "hours_start", "hours_end", "hours_worked", "fuel_liters",
+  "price_per_liter", "fuel_vendor", "total_fuel_price_mkd", "paytoll_mkd", "additional_expenses_mkd",
+  "calculated_consumption", "consumption_by_hours", "defects", "has_incident", "incident_cost_estimate_mkd",
+  "report_photo", "status",
+]);
+// the expected consumption sits beside what it is worked out from: km worked, or hours worked for machinery
+const KM = new Set(["km_start", "km_end", "km_worked", "calculated_consumption"]);
+const HOURS = new Set(["hours_start", "hours_end", "hours_worked", "consumption_by_hours"]);
+
+/** Expected fuel by the vehicle's norm: equipment hours × L/h, other vehicles km / 100 × L/100 km. */
+function consumption(v: Values, m?: Metrics): string {
+  if (!m) return dec(n(v.calculated_consumption));
+  return dec(m.category === "EQUIPMENT"
+    ? n(v.hours_worked) * n(m.avg_consumption_per_hr)
+    : (n(v.km_worked) / 100) * n(m.avg_consumption_per_100km));
+}
+
+function reportDerive(v: Values, changed: string[], ctx: FormContext) {
+  const out: Values = {};
+  // a stored report without meters (imported) keeps its km / hours worked
+  if ((changed.length === 0 && n(v.km_end) > 0) || changedAny(changed, "km_start", "km_end")) out.km_worked = Math.max(0, n(v.km_end) - n(v.km_start));
+  if (changed.length === 0 || changedAny(changed, "hours_start", "hours_end")) {
+    if (!(n(v.hours_start) === 0 && n(v.hours_end) === 0 && n(v.hours_worked) > 0)) {
+      out.hours_worked = dec(Math.max(0, n(v.hours_end) - n(v.hours_start)));
+    }
+  }
+  if (changedAny(changed, "fuel_liters", "price_per_liter")) out.total_fuel_price_mkd = dec(n(v.fuel_liters) * n(v.price_per_liter));
+  out.calculated_consumption = consumption({ ...v, ...out }, metricsOf(ctx));
+  return out;
+}
+
+function reportHints(v: Values, ctx: FormContext): Record<string, Hint | undefined> {
+  const m = metricsOf(ctx);
+  const out: Record<string, Hint | undefined> = {};
+  if (ctx.creating && m && n(v.km_start) < m.odometer_km && m.category !== "EQUIPMENT") {
+    out.km_start = { tone: "danger", text: tr(`Помало од моменталната километража на возилото (${formatWhole(m.odometer_km)} km).`) };
+  }
+  if (n(v.km_end) && n(v.km_start) && n(v.km_end) < n(v.km_start)) {
+    out.km_end = { tone: "danger", text: tr("Крајната километража е помала од почетната.") };
+  }
+  if (m && !out.km_start && ctx.creating && m.category !== "EQUIPMENT") {
+    out.km_start = { tone: "info", text: tr(`Километража на возилото: ${formatWhole(m.odometer_km)} km`) };
+  }
+  return out;
+}
+
+const dailyReport: FormBehaviour = {
+  sections: [
+    { title: tr("Основни податоци"), fields: ["date", "vehicle", "is_active", "driver", "project", "legal_entity"] },
+    { title: tr("Километража"), fields: ["km_start", "km_end", "km_worked", "calculated_consumption"] },
+    { title: tr("Моточасови"), fields: ["hours_start", "hours_end", "hours_worked", "consumption_by_hours"] },
+    { title: tr("Гориво и трошоци"), fields: ["fuel_liters", "price_per_liter", "fuel_vendor", "total_fuel_price_mkd",
+      "paytoll_mkd", "additional_expenses_mkd"] },
+    { title: tr("Дефекти и инциденти"), fields: ["defects", "has_incident", "incident_cost_estimate_mkd", "report_photo"] },
+    { title: tr("Статус"), fields: ["status"] },
+  ],
+  defaults: () => ({ is_active: true, date: todayISO() }),
+  lookups: [{
+    ...metricsLookup,
+    apply: (data, v, ctx) => {
+      const m = data as Metrics;
+      const out: Values = {};
+      if (ctx.creating && blank(v.km_start)) out.km_start = m.odometer_km;
+      if (m.category === "EQUIPMENT" && blank(v.hours_start)) out.hours_start = dec(m.hours_meter, 1);
+      return out;
+    },
+  }],
+  derive: reportDerive,
+  show: ["calculated_consumption"],
+  // the same value in the machinery hours section (the field itself is in the km section)
+  virtual: [{ name: "consumption_by_hours", label: tr("Пресметана потрошувачка"), type: "decimal",
+    compute: (v) => n(v.calculated_consumption), help: tr("Работни часови × потрошувачка на час") }],
+  hidden: (name, v, ctx) => {
+    if (!v.is_active && ACTIVE_ONLY.has(name)) return true;
+    if (name === "incident_cost_estimate_mkd") return !v.has_incident;
+    if (isEquipment(ctx)) return KM.has(name);
+    return HOURS.has(name);
+  },
+  disabled: (name, _v, ctx) => name === "km_worked" || name === "hours_worked" || (name === "km_start" && !ctx.creating),
+  hints: reportHints,
+  filters: (name) => (name === "fuel_vendor" ? { vendor_category: "FUEL" } : undefined),
+  labels: { is_active: tr("Активно возило") },
+  help: { is_active: tr("Исклучете ако возилото не работело тој ден.") },
+};
+
+// ---------- travel order ----------
+
+const ORDER_RECAP = ["total_km", "fuel_total_liters_with_stock", "fuel_estimated_remaining_liters",
+  "fuel_avg_consumption_per_100km", "goods_transports_summary", "fuel_total_cost_mkd", "other_cash_costs_mkd",
+  "per_diem_total_mkd", "performed_transports", "other_transport_for_business"];
+const ORDER_PAGE2 = ["transport_start_date", "transport_end_date", "transport_start_time", "transport_end_time",
+  "start_location", "end_location", "cargo_total", "second_page_km", "work_time_by_destinations", "notes_second_page"];
+
+interface Compliance { ok: boolean; driver_issues: { message: string }[]; vehicle_issues: { message: string }[] }
+interface OpenOrders { results: { id: number; display_number?: string; order_number?: string; _label?: string }[] }
+
+function openOrderHint(data: unknown, ctx: FormContext, what: string): Hint | undefined {
+  const others = ((data as OpenOrders | undefined)?.results ?? []).filter((o) => o.id !== ctx.row?.id);
+  if (!others.length) return undefined;
+  const o = others[0];
+  return { tone: "danger", text: tr(`За ${what} веќе постои незавршен патен налог (бр. ${o.display_number ?? o.order_number ?? o.id}). Претходниот патен налог мора прво да се затвори пред да се издаде нов.`) };
+}
+
+const travelOrder: FormBehaviour = {
+  sections: [
+    { title: tr("Патен налог"), fields: ["issue_date", "place_issued", "transport_type", "company_name", "company_address", "legal_entity"] },
+    { title: tr("Возач, возило и проект"), fields: ["driver", "crew_members", "route", "project", "vehicle", "vehicle_loading_capacity_kg"] },
+    { title: tr("Рекапитулација"), fields: ORDER_RECAP },
+    { title: tr("Втора страна"), fields: ORDER_PAGE2 },
+  ],
+  defaults: () => ({ issue_date: todayISO() }),
+  show: ["vehicle_loading_capacity_kg", "transport_type"],
+  lookups: [
+    {
+      name: "vehicle",
+      url: (v) => (idOf(v.vehicle) ? `/assets/vehicles/${idOf(v.vehicle)}/` : null),
+      apply: (data) => ({ vehicle_loading_capacity_kg: (data as { loading_capacity_kg?: number }).loading_capacity_kg ?? null }),
+    },
+    {
+      name: "driver",
+      url: (v, ctx) => (!ctx.creating && idOf(v.driver) ? `/fleet/drivers/${idOf(v.driver)}/` : null),
+      // the recap's per diem starts from the driver's daily salary
+      apply: (data, v) => (blank(v.per_diem_total_mkd) && (data as { daily_salary_mkd?: string }).daily_salary_mkd
+        ? { per_diem_total_mkd: (data as { daily_salary_mkd: string }).daily_salary_mkd } : undefined),
+    },
+    {
+      name: "compliance",
+      url: (v) => (idOf(v.driver) || idOf(v.vehicle) ? "/fleet/travel-orders/compliance/" : null),
+      query: (v) => ({ driver: idOf(v.driver), vehicle: idOf(v.vehicle), date: (v.issue_date as string) || undefined }),
+    },
+    {
+      name: "vehicleOpen",
+      url: (v) => (idOf(v.vehicle) ? "/fleet/travel-orders/" : null),
+      query: (v) => ({ vehicle: idOf(v.vehicle), status: "IN_PROGRESS", page_size: 2 }),
+    },
+    {
+      name: "driverOpen",
+      url: (v) => (idOf(v.driver) ? "/fleet/travel-orders/" : null),
+      query: (v) => ({ driver: idOf(v.driver), status: "IN_PROGRESS", page_size: 2 }),
+    },
+  ],
+  hidden: (name, _v, ctx) => ctx.creating && (ORDER_RECAP.includes(name) || ORDER_PAGE2.includes(name)),
+  filters: (name) => (name === "vehicle" ? ROAD_VEHICLES : undefined),
+  hints: (_v, ctx) => {
+    const c = ctx.data.compliance as Compliance | undefined;
+    const issues = (list?: { message: string }[]): Hint | undefined => (list?.length
+      ? { tone: "warning", text: list.map((i) => i.message).join(" ") } : undefined);
+    return {
+      vehicle: openOrderHint(ctx.data.vehicleOpen, ctx, tr("возилото")) ?? issues(c?.vehicle_issues),
+      driver: openOrderHint(ctx.data.driverOpen, ctx, tr("возачот")) ?? issues(c?.driver_issues),
+    };
+  },
+  help: {
+    vehicle: tr("За работни машини не се издава патен налог; за нив се пополнува само дневен извештај."),
+    total_km: tr("Вкупно поминати километри (состојба на километражата на крајот)."),
+  },
+};
+
+// ---------- maintenance and tyres ----------
+
+function lineTotal(qty: string, price: string, total: string) {
+  return (row: Values, changed: string) => (changed === qty || changed === price
+    ? { [total]: dec(n(row[qty]) * n(row[price])) } : undefined);
+}
+
+function partsTotal(rows: unknown, total: string): number {
+  return (Array.isArray(rows) ? rows as Values[] : []).reduce((s, r) => s + n(r[total]), 0);
+}
+
+function odometerCheck(field: "odometer_km" | "last_service_km", text: (val: number, odo: number) => string) {
+  return (v: Values, ctx: FormContext): Record<string, Hint | undefined> => {
+    const m = metricsOf(ctx);
+    if (!m || m.category === "EQUIPMENT" || v[field] === null || v[field] === "" || v[field] === undefined) return {};
+    const relevant = ctx.creating || ctx.touched.has(field) || ctx.touched.has("vehicle");
+    const val = n(v[field]);
+    const bad = field === "odometer_km" ? val < m.odometer_km : val > m.odometer_km;
+    return relevant && bad ? { [field]: { tone: "danger", block: true, text: text(val, m.odometer_km) } } : {};
+  };
+}
+
+const maintenance: FormBehaviour = {
+  sections: [
+    { title: tr("Основни податоци"), fields: ["date", "vehicle", "service_type", "odometer_km", "hours_meter", "project", "vendor", "status", "legal_entity"] },
+    { title: tr("Фактура и плаќање"), fields: ["invoice_number", "invoice_photo", "payment_status", "amount_paid_mkd"] },
+    { title: tr("Белешки"), fields: ["notes"] },
+  ],
+  defaults: () => ({ date: todayISO() }),
+  lookups: [{
+    ...metricsLookup,
+    apply: (data, v) => {
+      const m = data as Metrics;
+      return m.category === "EQUIPMENT"
+        ? (blank(v.hours_meter) ? { hours_meter: dec(m.hours_meter, 1) } : undefined)
+        : (blank(v.odometer_km) ? { odometer_km: m.odometer_km } : undefined);
+    },
+  }],
+  rows: { items: lineTotal("quantity", "unit_price_mkd", "line_total_mkd") },
+  show: ["line_total_mkd"],
+  hidden: (name, _v, ctx) => (name === "odometer_km" && isEquipment(ctx)) || (name === "hours_meter" && metricsOf(ctx) !== undefined && !isEquipment(ctx)),
+  hints: odometerCheck("odometer_km", (val, odo) => tr(`Километражата (${val}) не може да биде помала од моменталната километража на возилото (${odo}).`)),
+  filters: (name) => (name === "vendor" ? { vendor_category: "SERVICE" } : undefined),
+  panels: [{ after: "items", render: (v) => <TotalsPanel parts={partsTotal(v.items, "line_total_mkd")} vat={VAT} /> }],
+};
+
+const wheels: FormBehaviour = {
+  sections: [
+    { title: tr("Основни податоци"), fields: ["date", "vehicle", "driver", "project", "vendor", "legal_entity"] },
+    { title: tr("Фактура и плаќање"), fields: ["invoice", "payment_status", "cost_mkd"] },
+    { title: tr("Белешки"), fields: ["notes"] },
+  ],
+  defaults: () => ({ date: todayISO() }),
+  rows: { items: lineTotal("quantity", "unit_price_mkd", "total_price_mkd") },
+  show: ["total_price_mkd"],
+  derive: (v, changed) => {
+    const rows = Array.isArray(v.items) ? v.items as Values[] : [];
+    // the cost is the sum of the items (the server recomputes it the same way)
+    return rows.length && (changed.includes("items") || changed.length === 0) ? { cost_mkd: dec(partsTotal(rows, "total_price_mkd")) } : undefined;
+  },
+  disabled: (name, v) => name === "cost_mkd" && Array.isArray(v.items) && (v.items as unknown[]).length > 0,
+  filters: (name) => (name === "vendor" ? { vendor_category: "TIRES" } : undefined),
+  panels: [{
+    after: "items",
+    render: (v) => <TotalsPanel parts={Array.isArray(v.items) && (v.items as unknown[]).length ? partsTotal(v.items, "total_price_mkd") : n(v.cost_mkd)} vat={VAT} />,
+  }],
+};
+
+// ---------- service schedule, vehicle, fine, expense, documents ----------
+
+const schedule: FormBehaviour = {
+  lookups: [{
+    ...metricsLookup,
+    apply: (data, v) => {
+      const m = data as Metrics;
+      const out: Values = {};
+      if (m.category !== "EQUIPMENT" && blank(v.last_service_km)) out.last_service_km = m.odometer_km;
+      if (m.category === "EQUIPMENT" && blank(v.last_service_hours)) out.last_service_hours = dec(m.hours_meter, 1);
+      return out;
+    },
+  }],
+  hidden: (name, _v, ctx) => {
+    if (!metricsOf(ctx)) return false;
+    if (isEquipment(ctx)) return name === "interval_km" || name === "last_service_km";
+    return name === "interval_hours" || name === "last_service_hours";
+  },
+  hints: odometerCheck("last_service_km", (val, odo) => tr(`Километражата од последниот сервис (${val}) не може да биде поголема од моменталната километража (${odo}).`)),
+};
+
+const vehicle: FormBehaviour = {
+  sections: [
+    { title: tr("Возило"), fields: ["registration_plates", "category", "make", "model", "year", "color", "vin", "vehicle_status", "legal_entity"] },
+    { title: tr("Мерачи и потрошувачка"), fields: ["odometer_km", "hours_meter", "avg_consumption_per_100km", "avg_consumption_per_hr"] },
+    { title: tr("Носивост"), fields: ["loading_capacity_kg", "vehicle_weight_kg"] },
+    { title: tr("Шифри и слика"), fields: ["erp_asset_code", "photo"] },
+  ],
+  derive: (v, changed) => {
+    if (!changed.includes("category")) return undefined;
+    // the other norm is cleared, as the reference form does
+    return v.category === "EQUIPMENT" ? { avg_consumption_per_100km: null } : { avg_consumption_per_hr: null };
+  },
+  hidden: (name, v) => (v.category === "EQUIPMENT" ? name === "avg_consumption_per_100km" : name === "avg_consumption_per_hr"),
+  required: (name, v) => (v.category === "EQUIPMENT" ? name === "avg_consumption_per_hr" : name === "avg_consumption_per_100km"),
+};
+
+const fine: FormBehaviour = {
+  // a new fine is due 8 days after today (reference FineForm)
+  defaults: () => ({ date: todayISO(), due_date: addDays(todayISO(), 8) }),
+};
+
+const expense: FormBehaviour = {
+  defaults: () => ({ date: todayISO() }),
+};
+
+const documents: FormBehaviour = {
+  hints: (v) => (v.start_date && v.end_date && String(v.end_date) < String(v.start_date)
+    ? { end_date: { tone: "danger", block: true, text: tr("Датумот на истек е пред датумот на почеток.") } } : {}),
+};
+
+/** A driver: their photo as a round picture (form and record page), as for an employee. */
+const driver: FormBehaviour = {
+  avatar: { field: "photo", name: (v) => String(v.name_surname ?? "") },
+};
+
+export const FLEET_FORMS: Record<string, FormBehaviour> = {
+  "fleet.drivers": driver,
+  "fleet.reports": dailyReport,
+  "fleet.travel_orders": travelOrder,
+  "fleet.maintenance": maintenance,
+  "fleet.wheels": wheels,
+  "fleet.schedules": schedule,
+  "fleet.vehicles": vehicle,
+  "fleet.fines": fine,
+  "fleet.expenses": expense,
+  "fleet.documents": documents,
+};
+
+/** The daily report that closes a travel order (reference TravelOrderDailyReportForm): vehicle, driver and project
+ * from the order, km start from the vehicle's odometer, km end from the order's total km, date from the trip. */
+export function travelOrderReportDefaults(order: Values, odometer?: number): Values {
+  const totalKm = n(order.total_km) || n(order.second_page_km);
+  const start = odometer ?? 0;
+  return {
+    vehicle: idOf(order.vehicle), driver: idOf(order.driver), project: idOf(order.project), is_active: true,
+    km_start: start, km_end: totalKm || null, km_worked: Math.max(0, totalKm - start),
+    date: order.transport_end_date || order.transport_start_date || order.issue_date || todayISO(),
+  };
+}

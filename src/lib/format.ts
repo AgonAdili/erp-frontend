@@ -1,5 +1,6 @@
-/** Display formatting (Macedonian conventions, as v1: 12.345,67 and dd.mm.yyyy). */
+/** Display formatting (CORE 05, the company format in every UI language: 1.234.567,00 · 08.10.2026 · 08.10.2026 14:30). */
 import type { FieldType } from "@/api/types";
+import { tr } from "@/i18n";
 import { STATUS_LABELS } from "@/i18n/mk";
 
 /** Grouping and decimals done here, not by Intl: browsers without Macedonian locale data (Chrome, Edge) would
@@ -55,7 +56,14 @@ export function formatDateTime(value: unknown): string {
   return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-/** 4.200.000 → "4,2 мил." — for hero figures and axis ticks, never in tables. */
+/** A whole number, grouped: dashboards show money as whole MKD (CORE 05: 4.323.263 MKD). */
+export function formatWhole(value: unknown): string {
+  if (value === null || value === undefined || value === "") return "";
+  const n = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(n) ? group(Math.round(n), 0, 0) : String(value);
+}
+
+/** 4.200.000 → "4,2 млн" — for chart axis ticks only (CORE 05: figures show the whole number). */
 export function formatCompact(value: unknown): string {
   if (value === null || value === undefined || value === "") return "";
   const n = typeof value === "number" ? value : Number(value);
@@ -63,8 +71,8 @@ export function formatCompact(value: unknown): string {
   // short forms only from one million up (07 §3)
   const a = Math.abs(n);
   if (a < 1_000_000) return group(n, 0, 0);
-  if (a < 1_000_000_000) return `${group(n / 1_000_000, 0, 2)} млн`;
-  return `${group(n / 1_000_000_000, 0, 2)} млрд`;
+  if (a < 1_000_000_000) return tr("{0} млн", group(n / 1_000_000, 0, 2));
+  return tr("{0} млрд", group(n / 1_000_000_000, 0, 2));
 }
 
 export function formatPercent(value: unknown, places = 1): string {
@@ -106,11 +114,11 @@ export function formatRelative(value: unknown): string {
   if (Number.isNaN(d.getTime())) return String(value);
   const diff = (Date.now() - d.getTime()) / 1000;
   if (diff < 0) return formatDateTime(value);
-  if (diff < 60) return "сега";
-  if (diff < 3600) return `пред ${Math.floor(diff / 60)} мин`;
-  if (diff < 86400) return `пред ${Math.floor(diff / 3600)} ч`;
+  if (diff < 60) return tr("сега");
+  if (diff < 3600) return tr("пред {0} мин", Math.floor(diff / 60));
+  if (diff < 86400) return tr("пред {0} ч", Math.floor(diff / 3600));
   const days = Math.floor(diff / 86400);
-  if (days <= 7) return days === 1 ? "пред 1 ден" : `пред ${days} дена`;
+  if (days <= 7) return days === 1 ? tr("пред 1 ден") : tr("пред {0} дена", days);
   return formatDate(isoLocal(d));
 }
 
@@ -132,7 +140,7 @@ export function displayValue(row: Record<string, unknown>, name: string, type: F
   if (typeof value === "string" && /(^status$|_status$|^state$)/.test(name) && STATUS_LABELS[value]) return STATUS_LABELS[value];
   switch (type) {
     case "boolean":
-      return value ? "Да" : "Не";
+      return value ? tr("Да") : tr("Не");
     case "date":
       return formatDate(value);
     case "datetime":
@@ -153,6 +161,8 @@ export function displayValue(row: Record<string, unknown>, name: string, type: F
       // a list of plain values reads as a list, not as code
       if (Array.isArray(value) && value.every((v) => v === null || typeof v !== "object")) return value.filter((v) => v != null && v !== "").join(", ");
       return JSON.stringify(value);
+    case "multichoice":
+      return Array.isArray(value) ? value.join(", ") : String(value);
     default:
       return typeof value === "object" ? JSON.stringify(value) : String(value);
   }
@@ -172,8 +182,8 @@ export function isNumericType(type: FieldType): boolean {
   return type === "decimal" || type === "integer";
 }
 
-const WEEKDAYS = ["недела", "понеделник", "вторник", "среда", "четврток", "петок", "сабота"];
-const MONTHS_LOWER = ["јануари", "февруари", "март", "април", "мај", "јуни", "јули", "август", "септември", "октомври", "ноември", "декември"];
+const WEEKDAYS = [tr("недела"), tr("понеделник"), tr("вторник"), tr("среда"), tr("четврток"), tr("петок"), tr("сабота")];
+const MONTHS_LOWER = [tr("јануари"), tr("февруари"), tr("март"), tr("април"), tr("мај"), tr("јуни"), tr("јули"), tr("август"), tr("септември"), tr("октомври"), tr("ноември"), tr("декември")];
 
 export function weekdayName(d: Date): string {
   return WEEKDAYS[d.getDay()];

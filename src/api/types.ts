@@ -57,11 +57,13 @@ export interface Page<T> {
 
 export type FieldType =
   | "string" | "text" | "email" | "url" | "integer" | "decimal" | "boolean" | "date" | "datetime" | "time"
-  | "choice" | "fk" | "m2m" | "file" | "json" | "rows" | "upload";
+  | "choice" | "multichoice" | "fk" | "m2m" | "file" | "json" | "rows" | "upload";
 
 export interface Choice {
   value: string | number;
   label: string;
+  /** What the option means, as a tooltip. */
+  hint?: string;
 }
 
 export interface RelatedRef {
@@ -156,7 +158,7 @@ export interface ResourceMeta {
   ordering: string[];
   ordering_fields: string[] | null;
   actions: ActionMeta[];
-  bulk_actions: { name: string; label: string; perm: string }[];
+  bulk_actions: { name: string; label: string; perm: string; when?: Record<string, string[]> }[];
   export_formats: string[];
   entity_scoped: boolean;
   form_layout: unknown;

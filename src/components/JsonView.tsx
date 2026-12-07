@@ -8,18 +8,20 @@ import { formatDate, formatDateTime, formatMoney, formatNumber } from "@/lib/for
 
 import { HBars } from "./dashboard";
 import { Button } from "./ui";
+import { tr } from "@/i18n";
+import { ColumnChart } from "@/charts";
 
 const LABELS: Record<string, string> = {
-  rows: "Редови", total: "Вкупно", totals: "Вкупно", count: "Број", amount: "Износ", value: "Вредност",
-  quantity: "Количина", debit: "Должи", credit: "Побарува", balance: "Салдо", name: "Назив", code: "Шифра",
-  date: "Датум", status: "Статус", project: "Проект", employee: "Вработен", item: "Артикл", unit_cost: "Ед. цена",
-  fuel: "Гориво", workforce: "Работна сила", cost: "Трошок", liters: "Литри", open: "Отворено", paid: "Платено",
-  overdue: "Задоцнето", original: "Првично", from: "Од", to: "До", year: "Година", month: "Месец",
-  total_debit: "Вкупно должи", total_credit: "Вкупно побарува", balanced: "Избалансирано", opening: "Почетно салдо",
-  closing: "Крајно салдо", account: "Конто", account_code: "Конто", account_name: "Назив на конто", partner: "Партнер",
-  description: "Опис", period: "Период", entity: "Правно лице", currency: "Валута", vat: "ДДВ", net: "Нето", gross: "Бруто",
-  current: "Тековно", not_due: "Не е доспеано", due_date: "Доспева", days: "Денови", buckets: "Периоди",
-  label: "Опис", created: "Креирани", skipped: "Прескокнати", updated: "Ажурирани", errors: "Грешки",
+  rows: tr("Редови"), total: tr("Вкупно"), totals: tr("Вкупно"), count: tr("Број"), amount: tr("Износ"), value: tr("Вредност"),
+  quantity: tr("Количина"), debit: tr("Должи"), credit: tr("Побарува"), balance: tr("Салдо"), name: tr("Назив"), code: tr("Шифра"),
+  date: tr("Датум"), status: tr("Статус"), project: tr("Проект"), employee: tr("Вработен"), item: tr("Артикл"), unit_cost: tr("Ед. цена"),
+  fuel: tr("Гориво"), workforce: tr("Работна сила"), cost: tr("Трошок"), liters: tr("Литри"), open: tr("Отворено"), paid: tr("Платено"),
+  overdue: tr("Задоцнето"), original: tr("Првично"), from: tr("Од"), to: tr("До"), year: tr("Година"), month: tr("Месец"),
+  total_debit: tr("Вкупно должи"), total_credit: tr("Вкупно побарува"), balanced: tr("Избалансирано"), opening: tr("Почетно салдо"),
+  closing: tr("Крајно салдо"), account: tr("Конто"), account_code: tr("Конто"), account_name: tr("Назив на конто"), partner: tr("Партнер"),
+  description: tr("Опис"), period: tr("Период"), entity: tr("Правно лице"), currency: tr("Валута"), vat: tr("ДДВ"), net: tr("Нето"), gross: tr("Бруто"),
+  current: tr("Тековно"), not_due: tr("Не е доспеано"), due_date: tr("Доспева"), days: tr("Денови"), buckets: tr("Периоди"),
+  label: tr("Опис"), created: tr("Креирани"), skipped: tr("Прескокнати"), updated: tr("Ажурирани"), errors: tr("Грешки"),
 };
 
 function label(key: string): string {
@@ -32,7 +34,7 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 
 function scalar(key: string, v: unknown): ReactNode {
   if (v === null || v === undefined || v === "") return <span className="muted-cell">—</span>;
-  if (typeof v === "boolean") return v ? "Да" : "Не";
+  if (typeof v === "boolean") return v ? tr("Да") : tr("Не");
   if (typeof v === "number") return Number.isInteger(v) ? formatNumber(v, 0) : formatMoney(v);
   const s = String(v);
   if (/^\d{4}-\d{2}-\d{2}T/.test(s)) return formatDateTime(s);
@@ -75,17 +77,17 @@ function Table({ rows, name }: { rows: Record<string, unknown>[]; name: string }
   return (
     <div className="stack-sm">
       {showBars ? (
-        <div className="ea-panel pad">
+        <div className="ea-panel" style={{ padding: 14 }}>
           <HBars rows={rows.map((r, i) => ({ key: i, label: String(r[textKey!] ?? ""), value: r[amountKey!] }))}
             unit={/count|days|quantity/.test(amountKey!) ? "number" : "money"} />
         </div>
       ) : null}
-      <div className="row-tight justify-end">
-        <span className="xs muted">{formatNumber(rows.length, 0)} редови</span>
+      <div className="row-tight" style={{ justifyContent: "flex-end" }}>
+        <span className="xs muted">{formatNumber(rows.length, 0)}{" "}{tr("редови")}</span>
         <Button size="sm" variant="ghost" icon={Download} onClick={() => downloadCsv(keys, rows, name)}>CSV</Button>
       </div>
-      <div className="table-wrap mid boxed">
-        <table className="table compact">
+      <div className="table-responsive table-wrap" style={{ maxHeight: 460, border: "1px solid var(--ea-line)", borderRadius: "var(--ea-r-control)" }}>
+        <table className="table ea-table compact">
           <thead><tr>{keys.map((k) => <th key={k} className={numericKeys.includes(k) ? "num" : ""}>{label(k)}</th>)}</tr></thead>
           <tbody>
             {rows.map((r, i) => (
@@ -98,7 +100,7 @@ function Table({ rows, name }: { rows: Record<string, unknown>[]; name: string }
             <tfoot>
               <tr>{keys.map((k, i) => (
                 <td key={k} className={numericKeys.includes(k) ? "num" : ""}>
-                  {numericKeys.includes(k) ? (Number.isInteger(sums[k]) && !AMOUNT_KEYS.test(k) ? formatNumber(sums[k], 0) : formatMoney(sums[k])) : i === 0 ? "Вкупно" : ""}
+                  {numericKeys.includes(k) ? (Number.isInteger(sums[k]) && !AMOUNT_KEYS.test(k) ? formatNumber(sums[k], 0) : formatMoney(sums[k])) : i === 0 ? tr("Вкупно") : ""}
                 </td>
               ))}</tr>
             </tfoot>
@@ -111,9 +113,9 @@ function Table({ rows, name }: { rows: Record<string, unknown>[]; name: string }
 
 export function JsonView({ data, depth = 0, title = "" }: { data: unknown; depth?: number; title?: string }) {
   if (Array.isArray(data)) {
-    if (!data.length) return <span className="muted">Нема записи.</span>;
+    if (!data.length) return <span className="muted">{tr("Нема записи.")}</span>;
     if (data.every(isRecord)) return <Table rows={data as Record<string, unknown>[]} name={title} />;
-    return <ul className="list-bullets">{data.map((v, i) => <li key={i}>{isRecord(v) || Array.isArray(v) ? <JsonView data={v} depth={depth + 1} title={title} /> : scalar("", v)}</li>)}</ul>;
+    return <ul style={{ margin: 0, paddingLeft: 18 }}>{data.map((v, i) => <li key={i}>{isRecord(v) || Array.isArray(v) ? <JsonView data={v} depth={depth + 1} title={title} /> : scalar("", v)}</li>)}</ul>;
   }
   if (isRecord(data)) {
     const simple = Object.entries(data).filter(([, v]) => !isRecord(v) && !Array.isArray(v));
@@ -128,6 +130,7 @@ export function JsonView({ data, depth = 0, title = "" }: { data: unknown; depth
         {nested.map(([k, v]) => (
           <section key={k} className="stack-sm">
             {depth < 3 ? <h3>{label(k)}</h3> : <strong>{label(k)}</strong>}
+            <SeriesChart name={k} data={v} title={label(k)} />
             <JsonView data={v} depth={depth + 1} title={`${title} ${label(k)}`.trim()} />
           </section>
         ))}
@@ -135,4 +138,21 @@ export function JsonView({ data, depth = 0, title = "" }: { data: unknown; depth
     );
   }
   return <>{scalar("", data)}</>;
+}
+
+const SERIES_KEYS = new Set(["daily", "monthly", "trend", "series"]);
+const SERIES_LABELS: Record<string, string> = { income: tr("Приливи"), expense: tr("Одливи"), result: tr("Резултат") };
+
+/** Time series in a report (day / month rows with a label) as columns above their table, like the reference
+ * report charts (income and expenses by day or month). */
+function SeriesChart({ name, data, title }: { name: string; data: unknown; title: string }) {
+  if (!SERIES_KEYS.has(name) || !Array.isArray(data) || data.length < 2 || !data.every(isRecord)) return null;
+  const rows = data as Record<string, unknown>[];
+  if (!rows.every((r) => typeof r.label === "string")) return null;
+  const keys = Object.keys(rows[0]).filter((k) => k !== "label" && rows.every((r) => isNumberish(r[k]))).slice(0, 4);
+  if (!keys.length) return null;
+  return (
+    <ColumnChart title={title} unit="money" data={rows.map((r) => ({ label: String(r.label), ...Object.fromEntries(keys.map((k) => [k, Number(r[k])])) }))}
+      series={keys.map((k) => ({ key: k, name: SERIES_LABELS[k] ?? label(k) }))} />
+  );
 }

@@ -1,8 +1,11 @@
-/** The app shell (branding_rules/04 §1): skip link · sidebar (modules grouped by module group, the module icon in
- * its group's colour) · top bar (search ⌘K, "+ Ново", notifications, profile) · module tabs
- * (Преглед first, then the module's lists) · main. On phones a bottom nav replaces the sidebar. */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
+/*! @license © 2026 Mia Spasovska. EACore design system (CORE) and front-end specification (FE) — author: Mia Spasovska. All rights reserved unless agreed otherwise in writing. Fingerprint EAC-MS-C226E467F1A53502. */
+/** The app shell in FE markup (FE templates/layout.html + partials/sidebar, topbar, module_tabs, bottom_nav):
+ * skip link · sidebar by colour group (icon in the group colour at rest, solid tile when current; icons-only mode saved
+ * per person; a drawer under 960px) · top bar (search Ctrl K on the left, legal entity, + Ново, notifications, theme,
+ * user menu with language; no breadcrumbs) · the module's tabs · main · phone bottom nav. Data comes from the server's metadata and permissions:
+ * the sidebar shows only what this user may open (useNav), never a link the server would refuse. */
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api } from "@/api/client";
@@ -10,17 +13,19 @@ import type { Page, Row } from "@/api/types";
 import { useSession } from "@/auth/session";
 import { usePrefs } from "@/app/prefs";
 import {
-  Bell, Check, House, Inbox, Keyboard, LogOut, Menu as MenuIcon, Monitor, Moon, PanelLeftClose, PanelLeftOpen,
-  Plus, Search, Sun, User,
+  Bell, Building, Check, ChevronDown, ChevronLeft, Clock, House, Inbox, Keyboard, LogOut, Menu as MenuIcon, Monitor, Moon,
+  Pin, Plus, Rows3, Rows4, Search, Sun, User, X,
 } from "@/components/icons";
-import { Button, EmptyState, IconButton, Kbd, Menu, Modal, Popover, Tooltip, type MenuEntry } from "@/components/ui";
+import { Badge, Button, EmptyState, Kbd, Menu, Modal, Popover } from "@/components/ui";
+import { LANGS, lang, type Lang } from "@/i18n";
 import { t } from "@/i18n/mk";
 import { formatRelative } from "@/lib/format";
 import { useLiveUpdates } from "@/live/useLiveUpdates";
-import { groupForPath, MODULE_GROUPS, resourcePath } from "@/nav/modules";
+import { groupForPath, resourcePath, SECTIONS } from "@/nav/modules";
 import { useNav, type VisibleGroup } from "@/nav/useNav";
 
 import { CommandPalette } from "./CommandPalette";
+import { tr } from "@/i18n";
 
 function useInboxCount() {
   return useQuery({
@@ -31,118 +36,168 @@ function useInboxCount() {
   });
 }
 
-function useUnreadCount() {
-  return useQuery({
-    queryKey: ["notifications", "unread"],
-    queryFn: () => api.get<{ count: number }>("/workflow/notifications/unread/"),
-    refetchInterval: 60_000,
-    select: (d) => d.count,
-  });
-}
-
-const capped = (n: number) => (n > 99 ? "99+" : String(n));
-
-function initials(name: string) {
-  return name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase()).join("") || "?";
-}
-
-function Tip({ on, label, children }: { on: boolean; label: string; children: ReactNode }) {
-  return on ? <Tooltip content={label} side="right">{children}</Tooltip> : <>{children}</>;
+/** Ink logo in light, bone in dark (CORE 24). */
+export function BrandLogo() {
+  const { resolvedTheme } = usePrefs();
+  return <img className="ea-brand-img" src={resolvedTheme === "dark" ? "/icons/eacore-icon-bone.png" : "/icons/eacore-icon-ink.png"} alt="" />;
 }
 
 // ── sidebar ───────────────────────────────────────────────────────────────────
 
-function Sidebar({ groups, activeKey, onNavigate }: { groups: VisibleGroup[]; activeKey: string; onNavigate: () => void }) {
-  const { navCollapsed: collapsed, setNavCollapsed, entity } = usePrefs();
-  const { session } = useSession();
+function PinButton({ route }: { route: string }) {
+  const { pins, togglePin } = usePrefs();
+  const on = pins.includes(route);
+  return (
+    <button type="button" className={`ea-pin${on ? " is-on" : ""}`} aria-label={on ? t.unpin : t.pin} aria-pressed={on}
+      onClick={(e) => { e.preventDefault(); e.stopPropagation(); togglePin(route); }}>
+      <Pin aria-hidden />
+    </button>
+  );
+}
+
+function SideItem({ g, current, open, onToggle, onOpen, onNavigate }: {
+  g: VisibleGroup; current: boolean; open: boolean; onToggle: () => void; onOpen: () => void; onNavigate: () => void;
+}) {
+  const location = useLocation();
+  const here = location.pathname.replace(/\/+$/, "") || "/";
+  const res = `/${resourcePath(location.pathname)}`;
+  const subId = `sub-${g.group.key}`;
+  const links = g.links.filter((l) => !l.overview);
+  const hasSubs = links.length + g.primary.length + g.more.length > 0;
+  return (
+    <li className={`ea-side-li${hasSubs ? " has-sub" : ""}${open ? " is-open" : ""}`}>
+      <Link to={g.landing} className="ea-side-a" data-module={g.group.module} aria-current={current ? "page" : undefined}
+        title={g.group.label} onClick={() => { onOpen(); onNavigate(); }}>
+        <span className="ea-side-ic" aria-hidden><g.group.icon /></span>
+        <span className="ea-side-txt">{g.group.label}</span>
+      </Link>
+      {hasSubs ? (
+        <>
+          <button type="button" className="ea-side-exp" aria-expanded={open} aria-controls={subId}
+            aria-label={tr("Подмодули: {0}", g.group.label)} onClick={onToggle}><ChevronDown aria-hidden /></button>
+          <ul className="ea-side-sub" id={subId} hidden={!open}>
+            {links.map((l) => (
+              <li key={l.to}><Link to={l.to} className="ea-side-suba" aria-current={here === l.to ? "page" : undefined} onClick={onNavigate}><span>{l.label}</span></Link></li>
+            ))}
+            {g.primary.length || g.more.length ? <li className="ea-side-subh">{t.records}</li> : null}
+            {[...g.primary, ...g.more].map((r) => (
+              <li key={r.route}>
+                <Link to={r.route} className="ea-side-suba" aria-current={res === r.route ? "page" : undefined} onClick={onNavigate}>
+                  <span>{r.title}</span><PinButton route={r.route} />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+    </li>
+  );
+}
+
+function Sidebar({ groups, activeKey, open, onClose }: { groups: VisibleGroup[]; activeKey: string; open: boolean; onClose: () => void }) {
   const inbox = useInboxCount();
   const location = useLocation();
-  const entities = session?.access?.entities ?? [];
-  const company = entities.find((e) => e.id === entity) ?? entities[0];
-  const atHome = location.pathname === "/";
+  const { navCollapsed, setNavCollapsed } = usePrefs();
+  // one module open at a time: opening another (or navigating into it) collapses the previous one
+  const [openKey, setOpenKey] = useState<string | null>(activeKey || null);
+  useEffect(() => { if (activeKey) setOpenKey(activeKey); }, [activeKey]);
+  const top = [
+    { to: "/", label: t.home, icon: House, current: location.pathname === "/" },
+    { to: "/inbox", label: t.inbox, icon: Inbox, current: location.pathname === "/inbox", count: inbox.data },
+  ];
   return (
-    <aside className="sidebar" aria-label={t.menu}>
-      <Link to="/" className="sb-brand" onClick={onNavigate} aria-label={`${t.appName} — ${t.home}`}>
-        <svg className="sb-mark" aria-hidden><use href={`${import.meta.env.BASE_URL}icons/solar.svg#eacore-mark`} /></svg>
-        <span className="sb-word"><strong translate="no">EACore</strong><span>{company?.short_name || company?.name || "EA Group"}</span></span>
-      </Link>
-      <nav className="sb-scroll" aria-label={t.menu}>
-        <Tip on={collapsed} label={t.home}>
-          <Link to="/" className={`sb-item plain${atHome ? " active" : ""}`} aria-current={atHome ? "page" : undefined} onClick={onNavigate}>
-            <span className="sb-tile"><House /></span><span className="sb-text">{t.home}</span>
-          </Link>
-        </Tip>
-        <Tip on={collapsed} label={t.inbox}>
-          <NavLink to="/inbox" className={({ isActive }) => `sb-item plain${isActive ? " active" : ""}`} onClick={onNavigate}
-            aria-label={`${t.inbox}${inbox.data ? `: ${inbox.data}` : ""}`}>
-            <span className="sb-tile"><Inbox /></span><span className="sb-text">{t.inbox}</span>
-            {inbox.data ? <span className="sb-count">{capped(inbox.data)}</span> : null}
-          </NavLink>
-        </Tip>
-        {MODULE_GROUPS.map(({ tone, label }) => {
-          const list = groups.filter((g) => g.group.tone === tone);
-          if (!list.length) return null;
+    <>
+      <nav className={`ea-side${open ? " is-open" : ""}`} id="ea-side" aria-label={tr("Модули")}>
+        <div className="ea-side-top">
+          <Link className="ea-brand" to="/" aria-label="EACore" onClick={onClose}><BrandLogo /><span className="ea-side-txt" translate="no">EACore</span></Link>
+          <button type="button" className="btn btn-ghost btn-sm btn-icon ea-side-mini" aria-pressed={navCollapsed}
+            aria-label={navCollapsed ? t.expand : t.collapse} onClick={() => setNavCollapsed(!navCollapsed)}><ChevronLeft aria-hidden /></button>
+          <button type="button" className="btn btn-ghost btn-sm btn-icon ea-side-close" aria-label={tr("Затвори мени")} onClick={onClose}><X aria-hidden /></button>
+        </div>
+        <div className="ea-side-grp">
+          <ul className="ea-side-list">
+            {top.map((i) => (
+              <li key={i.to} className="ea-side-li">
+                <Link to={i.to} className="ea-side-a" aria-current={i.current ? "page" : undefined} title={i.label} onClick={onClose}>
+                  <span className="ea-side-ic" aria-hidden><i.icon /></span><span className="ea-side-txt">{i.label}</span>
+                  {i.count ? <span className="ea-side-n is-caution" aria-label={tr("{0} чекаат", i.count)}>{i.count > 99 ? "99+" : i.count}</span> : null}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+        {SECTIONS.map((sec) => {
+          const items = groups.filter((g) => g.group.section === sec);
+          if (!items.length) return null;
           return (
-            <div key={tone} data-module={tone}>
-              <div className="sb-group-label ea-label">{label}</div>
-              {list.map((g) => {
-                const current = g.group.key === activeKey;
-                return (
-                  <Tip key={g.group.key} on={collapsed} label={g.group.label}>
-                    <Link to={g.landing} className={`sb-item${current ? " active" : ""}`} aria-current={current ? "true" : undefined} onClick={onNavigate}>
-                      <span className="sb-tile"><g.group.icon /></span><span className="sb-text">{g.group.label}</span>
-                    </Link>
-                  </Tip>
-                );
-              })}
+            <div className="ea-side-grp" key={sec}>
+              <p className="ea-side-h">{sec}</p>
+              <ul className="ea-side-list">
+                {items.map((g) => (
+                  <SideItem key={g.group.key} g={g} current={g.group.key === activeKey} open={openKey === g.group.key}
+                    onToggle={() => setOpenKey((k) => (k === g.group.key ? null : g.group.key))}
+                    onOpen={() => setOpenKey(g.group.key)} onNavigate={onClose} />
+                ))}
+              </ul>
             </div>
           );
         })}
+        <p className="ea-side-org ea-side-txt" translate="no">EA Group</p>
       </nav>
-      <div className="sb-foot">
-        <IconButton className="sb-collapse" label={collapsed ? t.expand : t.collapse} icon={collapsed ? PanelLeftOpen : PanelLeftClose}
-          onClick={() => setNavCollapsed(!collapsed)} />
-      </div>
-    </aside>
+      {open ? <div className="ea-scrim" onClick={onClose} aria-hidden /> : null}
+    </>
   );
 }
 
 // ── top bar ───────────────────────────────────────────────────────────────────
 
-/** "+ Ново": choice tiles of what to create, by module, filtered by permission. */
-function CreateMenu({ groups }: { groups: VisibleGroup[] }) {
-  const [open, setOpen] = useState(false);
-  const byGroup = groups.map((g) => ({ g, items: [...g.primary, ...g.more].filter((r) => r.entry.permissions.add).slice(0, 6) })).filter((x) => x.items.length);
-  if (!byGroup.length) return null;
+function EntitySwitcher() {
+  const { session } = useSession();
+  const { entity, setEntity } = usePrefs();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const entities = session?.access?.entities ?? [];
+  if (entities.length <= 1) return null;
+  const current = entities.find((e) => e.id === entity);
+  // the whole app moves to the chosen company; an open record (or form) belongs to the previous one,
+  // so its list opens instead
+  const choose = (id: number) => {
+    if (id === entity) return;
+    setEntity(id);
+    const parts = location.pathname.replace(/^\/+|\/+$/g, "").split("/");
+    if (parts.length > 2) navigate(`/${resourcePath(location.pathname)}`);
+  };
   return (
-    <Popover open={open} onOpenChange={setOpen} align="end" trigger={<Button variant="primary" icon={Plus} className="create-btn"><span>{t.addNew}</span></Button>}>
-      <div className="create-panel">
-        {byGroup.map(({ g, items }) => (
-          <div key={g.group.key} className="create-group" data-module={g.group.tone}>
-            <span className="ea-label">{g.group.label}</span>
-            <div className="create-tiles">
-              {items.map((r) => (
-                <Link key={r.route} to={`${r.route}/new`} className="create-tile" onClick={() => setOpen(false)}><g.group.icon />{r.title}</Link>
-              ))}
-            </div>
-          </div>
-        ))}
-      </div>
-    </Popover>
+    <Menu label={t.entity} trigger={
+      <button type="button" className="btn btn-ghost ea-top-entity" aria-label={`${t.entity}: ${current?.name ?? ""}`}>
+        <Building aria-hidden /><span className="ea-top-entity-t">{current?.short_name || current?.code || t.entity}</span><ChevronDown aria-hidden />
+      </button>
+    } items={[
+      { heading: true, label: tr("Компанија во која работите") },
+      ...entities.map((e) => ({
+        label: e.name, icon: e.id === entity ? Check : undefined, hint: e.code, onSelect: () => choose(e.id),
+      })),
+    ]} />
   );
 }
+
+const LEVEL_TONE: Record<string, string> = { WARNING: "danger", ACTION: "warning" };
 
 function NotificationsPopover() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
-  const count = useUnreadCount();
+  const count = useQuery({
+    queryKey: ["notifications", "unread"],
+    queryFn: () => api.get<{ count: number }>("/workflow/notifications/unread/"),
+    refetchInterval: 60_000,
+  });
   const list = useQuery({
     queryKey: ["notifications", "popover"],
     queryFn: () => api.get<Page<Row>>("/workflow/notifications/", { is_read: "false", page_size: 8 }),
     enabled: open,
   });
-  const n = count.data ?? 0;
+  const n = count.data?.count ?? 0;
   const refresh = () => void qc.invalidateQueries({ queryKey: ["notifications"] });
   const openOne = async (row: Row) => {
     setOpen(false);
@@ -150,152 +205,160 @@ function NotificationsPopover() {
     refresh();
     if (row.route) navigate(String(row.route));
   };
-  const tone = (level: unknown) => (level === "WARNING" ? "stop" : level === "ACTION" ? "caution" : level === "SUCCESS" ? "go" : "info");
   return (
     <Popover open={open} onOpenChange={setOpen} align="end" trigger={
-      <button type="button" className="btn btn-ghost btn-icon bell" aria-label={`${t.notifications}${n ? `: ${n}` : ""}`}>
-        <Bell />{n ? <span className="sb-count">{capped(n)}</span> : null}
+      <button type="button" className="btn btn-ghost btn-icon ea-top-bell" aria-label={`${t.notifications}${n ? tr(": {0} нови", n) : ""}`}>
+        <Bell aria-hidden />
+        {n ? <span className="ea-top-badge" aria-hidden>{n > 99 ? "99+" : n}</span> : null}
       </button>
     }>
-      <div className="stack-sm">
-        <div className="row ea-panel-head">
-          <h2 className="grow">{t.notifications}</h2>
+      <div className="ea-notif">
+        <div className="ea-notif-head">
+          <b>{t.notifications}</b>
           {n ? <Button size="sm" variant="ghost" onClick={async () => { await api.post("/workflow/notifications/read-all/"); refresh(); }}>{t.markAllRead}</Button> : null}
         </div>
-        {list.isLoading ? <div className="ea-panel-body muted">{t.loading}</div>
-          : !(list.data?.results ?? []).length ? <EmptyState compact icon={Bell} title="Нема нови известувања." /> : (
-            <ul className="feed">
+        {list.isLoading ? <p className="ea-meta ea-notif-empty">{t.loading}</p>
+          : !(list.data?.results ?? []).length ? <EmptyState compact icon={Bell} title={tr("Нема нови известувања")} /> : (
+            <ul className="ea-notif-list">
               {(list.data?.results ?? []).map((row) => (
                 <li key={row.id}>
-                  <button type="button" className="notif-row" onClick={() => void openOne(row)}>
-                    <span className={`ea-dot is-${tone(row.level)}`} aria-hidden />
-                    <span className="grow">
-                      <span className="n-title">{String(row.title)}</span>
-                      {row.message ? <span className="n-sub">{String(row.message)}</span> : null}
-                      <span className="n-sub">{formatRelative(row.created_at)}</span>
-                    </span>
+                  <button type="button" className="ea-notif-row" onClick={() => void openOne(row)}>
+                    <Badge plain tone={LEVEL_TONE[String(row.level)] ?? "info"}><b>{String(row.title)}</b></Badge>
+                    {row.message ? <span className="ea-meta">{String(row.message)}</span> : null}
+                    <span className="ea-meta">{formatRelative(row.created_at)}</span>
                   </button>
                 </li>
               ))}
             </ul>
           )}
-        <div className="ea-panel-foot"><Link to="/notifications" onClick={() => setOpen(false)}>{t.viewAll}</Link></div>
+        <div className="ea-notif-foot"><Link to="/notifications" className="ea-panel-link" onClick={() => setOpen(false)}>{t.viewAll}</Link></div>
       </div>
     </Popover>
   );
 }
 
+function initials(name: string) {
+  return name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase()).join("") || "?";
+}
+
 function UserMenu({ onShortcuts }: { onShortcuts: () => void }) {
-  const { session, logout } = useSession();
-  const { theme, setTheme, entity, setEntity } = usePrefs();
+  const { session, logout, setLanguage } = useSession();
+  const { theme, setTheme, density, setDensity } = usePrefs();
   const navigate = useNavigate();
   const user = session?.user;
   const name = user?.full_name || user?.username || "";
-  const entities = session?.access?.entities ?? [];
-  const items: MenuEntry[] = [
-    { heading: true, label: name },
-    { label: t.profile, icon: User, onSelect: () => navigate("/profile") },
-    ...(entities.length > 1 ? [
-      { label: t.entity, heading: true, separatorBefore: true } as MenuEntry,
-      ...entities.map((e) => ({ label: e.name, icon: e.id === entity ? Check : undefined, hint: e.code, onSelect: () => setEntity(e.id) })),
-    ] : []),
-    { label: t.theme, heading: true, separatorBefore: true },
-    { label: t.themeLight, icon: theme === "light" ? Check : Sun, onSelect: () => setTheme("light") },
-    { label: t.themeDark, icon: theme === "dark" ? Check : Moon, onSelect: () => setTheme("dark") },
-    { label: t.themeSystem, icon: theme === "system" ? Check : Monitor, onSelect: () => setTheme("system") },
-    { label: t.shortcuts, icon: Keyboard, hint: "?", onSelect: onShortcuts, separatorBefore: true },
-    { label: t.signOut, icon: LogOut, onSelect: () => void logout(), separatorBefore: true },
-  ];
+  const role = user?.department || user?.tier || "";
+  const offered = (session?.languages?.length ? session.languages.map((l) => l.code.slice(0, 2)) : LANGS.map((l) => l.code))
+    .filter((c): c is Lang => LANGS.some((l) => l.code === c));
   return (
-    <Menu label={name} items={items} trigger={
-      <button type="button" className="avatar-btn" aria-label={`${t.profile}: ${name}`}><span className="avatar" aria-hidden>{initials(name)}</span></button>
-    } />
+    <Menu label={name} trigger={
+      <button type="button" className="ea-top-me" aria-label={`${t.profile}: ${name}`}>
+        <span className="ea-av" aria-hidden>{initials(name)}</span>
+        <span className="ea-top-me-t"><b>{name}</b>{role ? <small>{role}</small> : null}</span>
+      </button>
+    } items={[
+      { label: t.profile, icon: User, onSelect: () => navigate("/profile") },
+      { label: tr("Јазик"), heading: true, separatorBefore: true },
+      ...LANGS.filter((l) => offered.includes(l.code)).map((l) => ({
+        label: <span lang={l.code} translate="no">{l.label}</span>, icon: lang() === l.code ? Check : undefined,
+        onSelect: () => { if (lang() !== l.code) void setLanguage(l.code); },
+      })),
+      { label: t.theme, heading: true, separatorBefore: true },
+      { label: t.themeSystem, icon: theme === "system" ? Check : Monitor, onSelect: () => setTheme("system") },
+      { label: t.themeLight, icon: theme === "light" ? Check : Sun, onSelect: () => setTheme("light") },
+      { label: t.themeDark, icon: theme === "dark" ? Check : Moon, onSelect: () => setTheme("dark") },
+      { label: t.density, heading: true, separatorBefore: true },
+      { label: t.comfortable, icon: density === "comfortable" ? Check : Rows3, onSelect: () => setDensity("comfortable") },
+      { label: t.compact, icon: density === "compact" ? Check : Rows4, onSelect: () => setDensity("compact") },
+      { label: t.shortcuts, icon: Keyboard, hint: "?", onSelect: onShortcuts, separatorBefore: true },
+      { label: t.signOut, icon: LogOut, onSelect: () => void logout(), separatorBefore: true },
+    ]} />
   );
 }
 
-// ── module tabs: Преглед first, then the module's lists ──────────────────────
+function ThemeButton() {
+  const { resolvedTheme, setTheme } = usePrefs();
+  const dark = resolvedTheme === "dark";
+  return (
+    <button type="button" className="btn btn-ghost btn-icon" aria-pressed={dark} aria-label={tr("Темна тема")} data-tip={dark ? t.themeLight : t.themeDark}
+      onClick={() => setTheme(dark ? "light" : "dark")}>
+      {dark ? <Sun aria-hidden /> : <Moon aria-hidden />}
+    </button>
+  );
+}
 
-/** Room kept for the "Повеќе (n)" trigger when tabs move into it. */
-const MORE_W = 132;
+/** "+ Ново" (FE new_dialog): every list this user may add to, by sidebar group. */
+function NewDialog({ onClose }: { onClose: () => void }) {
+  const { groups } = useNav();
+  const navigate = useNavigate();
+  const blocks = groups.map((g) => ({ g, items: [...g.primary, ...g.more].filter((r) => r.entry.permissions.add) })).filter((b) => b.items.length);
+  return (
+    <Modal title={tr("Ново")} description={tr("Изберете што внесувате.")} onClose={onClose} size="lg">
+      {!blocks.length ? <EmptyState compact title={tr("Немате дозвола да додавате записи")} /> : (
+        <div className="ea-new">
+          {blocks.map(({ g, items }) => (
+            <section key={g.group.key} className="ea-new-g" data-module={g.group.module} aria-label={g.group.label}>
+              <h3 className="ea-eyebrow">{g.group.label}</h3>
+              <ul className="ea-new-list">
+                {items.map((r) => (
+                  <li key={r.route}>
+                    <button type="button" className="ea-new-a" onClick={() => { onClose(); navigate(`${r.route}/new`); }}>
+                      <span className="ea-side-ic" aria-hidden><g.group.icon /></span><span>{r.title}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+      )}
+    </Modal>
+  );
+}
 
+/** The module's own screens as tabs (FE module_tabs): overview + screens + the first lists; the rest under "Повеќе". */
 function ModuleTabs({ g }: { g: VisibleGroup }) {
   const location = useLocation();
-  const here = `/${resourcePath(location.pathname)}`;
-  const tab = (active: boolean) => (active ? "active" : "");
-  // Преглед first, then the board links and the lists, in order; the ones that don't fit go into "Повеќе"
-  const entries = useMemo(() => [
-    ...g.links.map((l) => ({ to: l.to, label: l.overview ? t.overview : l.label, link: true })),
-    ...g.primary.slice(0, 6).map((r) => ({ to: r.route, label: r.title, link: false })),
-  ], [g]);
-  const navRef = useRef<HTMLElement>(null);
-  const widths = useRef<number[]>([]);
-  const [fit, setFit] = useState(entries.length);
-  useLayoutEffect(() => {
-    const nav = navRef.current;
-    if (!nav) return;
-    widths.current = [];
-    setFit(entries.length);
-    const measure = () => {
-      if (widths.current.length !== entries.length) {
-        const kids = [...nav.querySelectorAll<HTMLElement>(":scope > [data-tab]")];
-        if (kids.length !== entries.length) return;
-        widths.current = kids.map((k) => k.offsetWidth);
-      }
-      const gap = parseFloat(getComputedStyle(nav).columnGap) || 0;
-      const room = nav.clientWidth;
-      const total = widths.current.reduce((s, w) => s + w + gap, 0);
-      const extra = g.primary.length > 6 || g.more.length;
-      if (total <= room - (extra ? MORE_W : 0)) { setFit(entries.length); return; }
-      let used = MORE_W, n = 0;
-      while (n < entries.length && used + widths.current[n] + gap <= room) { used += widths.current[n] + gap; n++; }
-      setFit(Math.max(1, n));
-    };
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(nav);
-    return () => ro.disconnect();
-  }, [entries, g.primary.length, g.more.length]);
-  const shown = entries.slice(0, fit);
-  const rest = [
-    ...entries.slice(fit).map((e) => ({ route: e.to, title: e.label })),
-    ...g.primary.slice(6), ...g.more,
-  ];
-  const inRest = rest.find((r) => r.route === here || r.route === location.pathname);
+  const here = location.pathname.replace(/\/+$/, "");
+  const res = `/${resourcePath(location.pathname)}`;
+  const tabs = [...g.links.map((l) => ({ to: l.to, label: l.label, current: here === l.to })),
+    ...g.primary.map((r) => ({ to: r.route, label: r.title, current: res === r.route }))];
+  const shown = tabs.slice(0, 7);
+  const rest = [...tabs.slice(7), ...g.more.map((r) => ({ to: r.route, label: r.title, current: res === r.route }))];
+  const restCurrent = rest.find((x) => x.current);
   return (
-    <div className="modtabs" data-module={g.group.tone}>
-      <span className="mod-name"><span className="sb-tile"><g.group.icon /></span>{g.group.label}</span>
-      <nav className="tabs" aria-label={g.group.label} ref={navRef}>
-        {shown.map((e) => e.link
-          ? <NavLink key={e.to} to={e.to} end data-tab className={({ isActive }) => tab(isActive)}>{e.label}</NavLink>
-          : <Link key={e.to} to={e.to} data-tab className={tab(here === e.to)} aria-current={here === e.to ? "page" : undefined}>{e.label}</Link>)}
-        {rest.length ? (
-          <Menu label={t.more} align="start" items={rest.map((r) => ({ label: r.title, to: r.route, icon: r.route === here || r.route === location.pathname ? Check : undefined }))}
-            trigger={<button type="button" className={tab(Boolean(inRest))}>{inRest ? inRest.title : `${t.more} (${rest.length})`}</button>} />
-        ) : null}
+    <div className="ea-mtabs-wrap" data-module={g.group.module}>
+      <nav className="ea-mtabs" aria-label={g.group.label}>
+        {shown.map((x) => <Link key={x.to} to={x.to} aria-current={x.current ? "page" : undefined}>{x.label}</Link>)}
+        {restCurrent ? <Link to={restCurrent.to} aria-current="page">{restCurrent.label}</Link> : null}
       </nav>
+      {rest.length ? (
+        <Menu label={t.more} trigger={<button type="button" className="btn btn-ghost btn-sm ea-mtabs-more"><span className="ea-mtabs-t">{t.more}</span><ChevronDown aria-hidden /></button>}
+          items={rest.map((x) => ({ label: x.label, to: x.to, icon: x.current ? Check : undefined }))} />
+      ) : null}
     </div>
   );
 }
 
-// ── dialogs ───────────────────────────────────────────────────────────────────
-
 const SHORTCUTS: [string[], string][] = [
-  [["Ctrl", "K"], "Пребарај или оди на екран"],
-  [["/"], "Пребарај во листата"],
-  [["J"], "Следен ред во листа"],
-  [["K"], "Претходен ред во листа"],
-  [["Enter"], "Отвори го избраниот ред"],
-  [["N"], "Нов запис"],
-  [["Ctrl", "S"], "Зачувај формулар"],
-  [["Esc"], "Затвори"],
-  [["?"], "Оваа листа"],
+  [["Ctrl", "K"], tr("Пребарај или оди на екран")],
+  [["/"], tr("Пребарај во листата")],
+  [["J"], tr("Следен ред во листа")],
+  [["K"], tr("Претходен ред во листа")],
+  [["Enter"], tr("Отвори го избраниот ред")],
+  [["N"], tr("Нов запис во листата")],
+  [["Ctrl", "S"], tr("Зачувај формулар")],
+  [["Esc"], tr("Затвори дијалог или панел")],
+  [["?"], tr("Оваа листа")],
 ];
 
 function ShortcutsDialog({ onClose }: { onClose: () => void }) {
   return (
     <Modal title={t.shortcuts} onClose={onClose} size="sm">
       <dl className="fact-list">
-        {SHORTCUTS.map(([keys, label]) => <div key={label}><dt>{label}</dt><dd className="row-tight">{keys.map((k) => <Kbd key={k}>{k}</Kbd>)}</dd></div>)}
+        {SHORTCUTS.map(([keys, label]) => (
+          <div key={label}><dt>{label}</dt><dd className="row-tight">{keys.map((k) => <Kbd key={k}>{k}</Kbd>)}</dd></div>
+        ))}
       </dl>
     </Modal>
   );
@@ -313,8 +376,9 @@ function IdleDialog() {
   if (!idleWarning) return null;
   const mm = Math.floor(left / 60), ss = String(left % 60).padStart(2, "0");
   return (
-    <Modal size="sm" title={t.idleTitle} onClose={keepAlive} footer={<Button variant="primary" autoFocus onClick={keepAlive}>{t.stayLoggedIn}</Button>}>
-      {t.idleWarning} <strong className="num">{mm}:{ss}</strong>.
+    <Modal size="sm" title={t.idleTitle} onClose={keepAlive}
+      footer={<Button variant="primary" autoFocus onClick={keepAlive}>{t.stayLoggedIn}</Button>}>
+      <p>{t.idleWarning} <b className="num">{mm}:{ss}</b>.</p>
     </Modal>
   );
 }
@@ -324,29 +388,12 @@ function isTyping(e: KeyboardEvent) {
   return Boolean(el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName)));
 }
 
-// ── phones: the bottom nav ────────────────────────────────────────────────────
-
-function BottomNav({ onMenu, onSearch }: { onMenu: () => void; onSearch: () => void }) {
-  const inbox = useInboxCount();
-  const link = ({ isActive }: { isActive: boolean }) => (isActive ? "active" : "");
-  return (
-    <nav className="bottom-nav" aria-label={t.menu}>
-      <NavLink to="/" end className={link}><House />{t.home}</NavLink>
-      <NavLink to="/inbox" className={link}><Inbox />{t.inbox}{inbox.data ? <span className="sb-count">{capped(inbox.data)}</span> : null}</NavLink>
-      <button type="button" onClick={onSearch}><Search />{t.search}</button>
-      <button type="button" onClick={onMenu}><MenuIcon />{t.menu}</button>
-    </nav>
-  );
-}
-
-// ── frame ─────────────────────────────────────────────────────────────────────
-
 export function AppShell({ children }: { children: ReactNode }) {
   const { session } = useSession();
-  const { navCollapsed } = usePrefs();
   const [drawer, setDrawer] = useState(false);
   const [palette, setPalette] = useState(false);
   const [shortcuts, setShortcuts] = useState(false);
+  const [creating, setCreating] = useState(false);
   const location = useLocation();
   const { groups } = useNav();
   useLiveUpdates(Boolean(session?.user));
@@ -358,37 +405,62 @@ export function AppShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPalette((p) => !p); return; }
+      if (e.key === "Escape" && drawer) { setDrawer(false); return; }
       if (isTyping(e) || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === "?") { e.preventDefault(); setShortcuts(true); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [drawer]);
 
   return (
     <>
-      <a className="skip-link" href="#main">{t.skipToContent}</a>
-      <div className={`app${navCollapsed ? " collapsed" : ""}${drawer ? " nav-open" : ""}`}>
-        {drawer ? <div className="nav-scrim" onClick={() => setDrawer(false)} aria-hidden /> : null}
-        <Sidebar groups={groups} activeKey={activeKey} onNavigate={() => setDrawer(false)} />
-        <div className="main">
-          <header className="topbar">
-            <button type="button" className="search-trigger" onClick={() => setPalette(true)} aria-label={t.searchEverywhere}>
-              <Search /><span>{t.searchEverywhere}</span><Kbd>Ctrl K</Kbd>
+      <div className="ea-app">
+        <a className="ea-skip" href="#main">{tr("Прескокни до содржината")}</a>
+        <Sidebar groups={groups} activeKey={activeKey} open={drawer} onClose={() => setDrawer(false)} />
+        <div className="ea-app-main">
+          <header className="ea-top">
+            <button type="button" className="ea-top-search" onClick={() => setPalette(true)} aria-label={tr("Барај или изврши (Ctrl K)")}>
+              <Search aria-hidden /><span>{tr("Барај или изврши")}</span><Kbd>Ctrl K</Kbd>
             </button>
-            <IconButton className="menu-toggle" label={t.menu} icon={MenuIcon} onClick={() => setDrawer(true)} tip={false} />
-            <CreateMenu groups={groups} />
-            <span className="bell-wrap"><NotificationsPopover /></span>
+            <button type="button" className="btn btn-ghost btn-icon ea-top-menu" aria-label={tr("Отвори мени")} aria-controls="ea-side"
+              aria-expanded={drawer} onClick={() => setDrawer(true)}><MenuIcon aria-hidden /></button>
+            <span className="ea-board-grow" />
+            <EntitySwitcher />
+            <button type="button" className="btn btn-primary btn-sm ea-top-new" onClick={() => setCreating(true)}><Plus aria-hidden /><span>{tr("Ново")}</span></button>
+            <NotificationsPopover />
+            <ThemeButton />
             <UserMenu onShortcuts={() => setShortcuts(true)} />
           </header>
           {active ? <ModuleTabs g={active} /> : null}
-          <main className="content" id="main" tabIndex={-1} data-module={active?.group.tone}>{children}</main>
+          <main className="ea-main" id="main" tabIndex={-1} data-module={active?.group.module}>{children}</main>
         </div>
-        <BottomNav onMenu={() => setDrawer(true)} onSearch={() => setPalette(true)} />
       </div>
+      <nav className="ea-bnav" aria-label={tr("Брза навигација")}>
+        <Link to="/"><House aria-hidden /><span>{t.home}</span></Link>
+        <button type="button" onClick={() => setPalette(true)}><Search aria-hidden /><span>{tr("Барај")}</span></button>
+        <button type="button" className="is-new" onClick={() => setCreating(true)}><Plus aria-hidden /><span>{tr("Ново")}</span></button>
+        <Link to="/notifications"><Bell aria-hidden /><span>{t.notifications}</span></Link>
+        <button type="button" onClick={() => setDrawer(true)} aria-controls="ea-side"><MenuIcon aria-hidden /><span>{t.menu}</span></button>
+      </nav>
       <CommandPalette open={palette} onOpenChange={setPalette} />
+      {creating ? <NewDialog onClose={() => setCreating(false)} /> : null}
       {shortcuts ? <ShortcutsDialog onClose={() => setShortcuts(false)} /> : null}
       <IdleDialog />
     </>
+  );
+}
+
+/** Quick access (pinned lists + recently opened records), used by Home. */
+export function QuickLinks({ titleOf }: { titleOf: (route: string) => string }) {
+  const { pins, recent } = usePrefs();
+  if (!pins.length && !recent.length) return <EmptyState compact icon={Pin} title={tr("Сè уште ништо")}>{tr("Закачете листа во менито (иглата до името) или отворете запис — ќе се појави тука.")}</EmptyState>;
+  return (
+    <ol className="ea-rows">
+      {pins.map((p) => <li key={`p${p}`}><span className="ea-rows-name"><Link to={p}><Pin aria-hidden /> {titleOf(p)}</Link></span></li>)}
+      {recent.slice(0, 6).map((r) => (
+        <li key={`r${r.route}`}><span className="ea-rows-name"><Link to={r.route}><Clock aria-hidden /> {r.title}</Link><span className="ea-rows-sub">{r.kind}</span></span></li>
+      ))}
+    </ol>
   );
 }

@@ -1,16 +1,18 @@
 /** Inputs chosen by field metadata type, plus the related-record and file pickers. Dates show and accept
  * dd.mm.yyyy (never the browser's date picker); amounts are right-aligned and formatted on leaving the field
  * (branding_rules/03 "Fields", 07 §5). */
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import { FileText, Paperclip, Upload, X } from "@/components/icons";
 
 import { api, type Query } from "@/api/client";
 import type { FieldMeta, Page, RelatedRef, Row } from "@/api/types";
-import { t } from "@/i18n/mk";
+import { MONTHS, t } from "@/i18n/mk";
 import { formatNumber } from "@/lib/format";
 
 import { Switch } from "./ui";
+import { tr } from "@/i18n";
 
 // ── dates: dd.mm.yyyy ─────────────────────────────────────────────────────────
 
@@ -65,8 +67,8 @@ export function DateInput({ value, onChange, id, invalid, disabled, withTime, cl
     if (!focused.current) setText(showDate(value, withTime));
   }, [value, withTime]);
   return (
-    <input id={id} className={`input${invalid || bad ? " invalid" : ""}${className ? ` ${className}` : ""}`} inputMode="numeric"
-      autoComplete="off" spellCheck={false} placeholder={withTime ? "дд.мм.гггг чч:мм" : t.dateFormat} value={text} disabled={disabled}
+    <input id={id} className={`form-control${invalid || bad ? " invalid" : ""}${className ? ` ${className}` : ""}`} inputMode="numeric"
+      autoComplete="off" spellCheck={false} placeholder={withTime ? tr("дд.мм.гггг чч:мм") : t.dateFormat} value={text} disabled={disabled}
       aria-invalid={invalid || bad || undefined} {...rest}
       onFocus={() => { focused.current = true; }}
       onChange={(e) => {
@@ -89,17 +91,15 @@ export function DateInput({ value, onChange, id, invalid, disabled, withTime, cl
 
 // ── month: "2026-11" as the month's name and the year ────────────────────────
 
-const MONTH_NAMES = ["јануари", "февруари", "март", "април", "мај", "јуни", "јули", "август", "септември", "октомври", "ноември", "декември"];
-
 export function MonthInput({ value, onChange, id, label }: { value: string; onChange: (ym: string) => void; id?: string; label: string }) {
   const [y, m] = value.split("-").map(Number);
   const set = (yy: number, mm: number) => onChange(`${yy}-${String(mm).padStart(2, "0")}`);
   return (
     <div className="row-tight" role="group" aria-label={label}>
-      <select id={id} className="input" aria-label={`${label}: месец`} value={m} onChange={(e) => set(y, Number(e.target.value))}>
-        {MONTH_NAMES.map((name, i) => <option key={name} value={i + 1}>{name}</option>)}
+      <select id={id} className="form-control" aria-label={`${label}: ${tr("месец")}`} value={m} onChange={(e) => set(y, Number(e.target.value))}>
+        {MONTHS.map((name, i) => <option key={name} value={i + 1}>{name}</option>)}
       </select>
-      <input className="input num w-num" inputMode="numeric" aria-label={`${label}: година`} value={y}
+      <input className="form-control num w-num" inputMode="numeric" aria-label={`${label}: ${tr("година")}`} value={y}
         onChange={(e) => { const v = Number(e.target.value.replace(/\D/g, "")); if (v > 1999 && v < 2100) set(v, m); }} />
     </div>
   );
@@ -129,7 +129,7 @@ export function DecimalInput({ value, onChange, id, invalid, disabled, places = 
     if (!focused.current) setText(shown(value));
   }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
   const input = (
-    <input id={id} className={`input num${invalid || bad ? " invalid" : ""}${className ? ` ${className}` : ""}`} inputMode="decimal"
+    <input id={id} className={`form-control num${invalid || bad ? " invalid" : ""}${className ? ` ${className}` : ""}`} inputMode="decimal"
       autoComplete="off" spellCheck={false} value={text} disabled={disabled} aria-invalid={invalid || bad || undefined} {...rest}
       onFocus={() => { focused.current = true; }}
       onChange={(e) => {
@@ -159,7 +159,7 @@ export interface StoredFileRef {
 type Value = unknown;
 
 export function FieldInput({
-  field, value, onChange, invalid, id, initialLabel, filters,
+  field, value, onChange, invalid, id, initialLabel, filters, disabled: locked,
 }: {
   field: FieldMeta;
   value: Value;
@@ -169,9 +169,11 @@ export function FieldInput({
   initialLabel?: string;
   /** Extra list filters for a related picker (dependent fields). */
   filters?: Query;
+  /** Locked by another field of the form. */
+  disabled?: boolean;
 }) {
-  const cls = `input${invalid ? " invalid" : ""}`;
-  const disabled = field.read_only;
+  const cls = `form-control${invalid ? " invalid" : ""}`;
+  const disabled = field.read_only || Boolean(locked);
   const str = value === null || value === undefined ? "" : String(value);
   const aria = { "aria-invalid": invalid || undefined };
   switch (field.type) {
@@ -202,11 +204,32 @@ export function FieldInput({
           ))}
         </select>
       );
+    case "multichoice": {
+      // several codes from a fixed set (e.g. licence categories): each option toggles on or off; the value
+      // keeps the order of the options; the options sit in two even rows, so the field is as wide as its neighbours
+      const picked = Array.isArray(value) ? value.map(String) : [];
+      const options = (field.choices ?? []).map((c) => ({ value: String(c.value), label: c.label, hint: c.hint }));
+      return (
+        <div id={id} className={`ea-seg is-pick is-multi${invalid ? " invalid" : ""}`} role="group" aria-label={field.label}
+          style={{ "--ea-multi-cols": Math.max(1, Math.ceil(options.length / 2)) } as CSSProperties}>
+          {options.map((o) => {
+            const on = picked.includes(o.value);
+            return (
+              <button key={o.value} type="button" aria-pressed={on} disabled={disabled} title={o.hint}
+                aria-label={o.hint ? `${o.label} — ${o.hint}` : undefined}
+                onClick={() => onChange(options.map((x) => x.value).filter((x) => (x === o.value ? !on : picked.includes(x))))}>
+                {o.label}
+              </button>
+            );
+          })}
+        </div>
+      );
+    }
     case "fk":
       return <RelatedSelect id={id} related={field.related} value={value as number | null} disabled={disabled}
         initialLabel={initialLabel} onChange={onChange} invalid={invalid} filters={filters} />;
     case "m2m":
-      return <RelatedMulti related={field.related} value={(value as number[]) ?? []} disabled={disabled} onChange={onChange} id={id} />;
+      return <RelatedMulti related={field.related} value={(value as number[]) ?? []} disabled={disabled} onChange={onChange} id={id} filters={filters} />;
     case "file":
       return <FileInput value={value as StoredFileRef | number | null} disabled={disabled} onChange={onChange} image={field.image} id={id} />;
     case "upload":
@@ -241,6 +264,38 @@ export function rowLabel(row: Row): string {
   return String(row._label ?? row.name ?? row.title ?? row.code ?? row.id);
 }
 
+/** Where an open picker list is drawn: on top of the page, so nothing after the field covers it and no scrolling
+ * box (a table, a dialog's body) cuts it off. In a dialog it goes into the dialog's own element (a click there is
+ * inside the dialog), otherwise into the body. Under the field, or above it when there is no room below. */
+function useFloatingList(open: boolean, anchor: RefObject<HTMLElement | null>) {
+  const [box, setBox] = useState<{ host: HTMLElement; style: CSSProperties } | null>(null);
+  useLayoutEffect(() => {
+    const el = anchor.current;
+    if (!open || !el) { setBox(null); return; }
+    const host = el.closest<HTMLElement>("[role=dialog]") ?? document.body;
+    const place = () => {
+      const r = el.getBoundingClientRect();
+      // in the body: fixed to the window; in a dialog: absolute in the dialog (it is the list's containing block)
+      const inBody = host === document.body;
+      const hr = inBody ? { top: 0, left: 0 } : host.getBoundingClientRect();
+      const dx = inBody ? 0 : hr.left + host.clientLeft;
+      const dy = inBody ? 0 : hr.top + host.clientTop;
+      const below = window.innerHeight - r.bottom;
+      const up = below < 220 && r.top > below;
+      setBox({ host, style: {
+        position: inBody ? "fixed" : "absolute", left: r.left - dx, width: Math.max(r.width, 220),
+        maxHeight: Math.max(120, Math.min(280, (up ? r.top : below) - 12)),
+        ...(up ? { top: r.top - dy - 4, transform: "translateY(-100%)" } : { top: r.bottom - dy + 4 }),
+      } });
+    };
+    place();
+    window.addEventListener("scroll", place, true);
+    window.addEventListener("resize", place);
+    return () => { window.removeEventListener("scroll", place, true); window.removeEventListener("resize", place); };
+  }, [open, anchor]);
+  return box;
+}
+
 /** Search-as-you-type picker over the related resource's list endpoint (?search=). */
 export function RelatedSelect({
   related, value, onChange, disabled, initialLabel, invalid, id, placeholder, filters,
@@ -262,11 +317,17 @@ export function RelatedSelect({
   const search = useDebounced(text);
   const endpoint = related?.endpoint;
   const ref = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const listId = useId();
+  const floating = useFloatingList(open && !disabled && Boolean(endpoint), ref);
 
   useEffect(() => setLabel(initialLabel ?? ""), [initialLabel]);
   useEffect(() => {
-    const onDoc = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && setOpen(false);
+    const onDoc = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (ref.current?.contains(target) || listRef.current?.contains(target)) return;
+      setOpen(false);
+    };
     document.addEventListener("mousedown", onDoc);
     return () => document.removeEventListener("mousedown", onDoc);
   }, []);
@@ -288,7 +349,7 @@ export function RelatedSelect({
   const rows = options.data?.results ?? [];
 
   if (!endpoint) {
-    return <input id={id} className="input" value={value ?? ""} disabled={disabled}
+    return <input id={id} className="form-control" value={value ?? ""} disabled={disabled}
       onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)} />;
   }
   const pick = (row: Row | null) => {
@@ -302,7 +363,7 @@ export function RelatedSelect({
       <div className="combo-control">
         <input
           id={id}
-          className={`input${invalid ? " invalid" : ""}`}
+          className={`form-control${invalid ? " invalid" : ""}`}
           role="combobox"
           aria-expanded={open}
           aria-controls={listId}
@@ -328,8 +389,8 @@ export function RelatedSelect({
           <button type="button" className="combo-clear" aria-label={`${t.remove}: ${shown}`} onClick={() => pick(null)}><X aria-hidden /></button>
         ) : null}
       </div>
-      {open && !disabled ? (
-        <div className="options" role="listbox" id={listId}>
+      {open && !disabled && floating ? createPortal(
+        <div ref={listRef} className="combo-list" role="listbox" id={listId} style={floating.style}>
           {options.isLoading ? <div className="hint">{t.loading}</div> : null}
           {rows.map((row, i) => (
             <button key={row.id} id={`${listId}-${row.id}`} type="button" role="option" aria-selected={row.id === value}
@@ -338,9 +399,10 @@ export function RelatedSelect({
               {rowLabel(row)}
             </button>
           ))}
-          {!options.isLoading && rows.length === 0 ? <div className="hint">{search ? `Ништо за „${search}“.` : t.noResults}</div> : null}
-          {options.data && options.data.count > rows.length ? <div className="hint">Уште {options.data.count - rows.length} — пребарајте подетално.</div> : null}
-        </div>
+          {!options.isLoading && rows.length === 0 ? <div className="hint">{search ? tr("Ништо за „{0}“.", search) : t.noResults}</div> : null}
+          {options.data && options.data.count > rows.length ? <div className="hint">{tr("Уште")}{" "}{options.data.count - rows.length}{" "}{tr("— пребарајте подетално.")}</div> : null}
+        </div>,
+        floating.host,
       ) : null}
     </div>
   );
@@ -356,14 +418,14 @@ function ChipLabel({ endpoint, id, known }: { endpoint?: string; id: number; kno
   return <>{known ?? (q.data ? rowLabel(q.data) : `#${id}`)}</>;
 }
 
-export function RelatedMulti({ related, value, onChange, disabled, id }: {
-  related?: RelatedRef; value: number[]; onChange: (v: number[]) => void; disabled?: boolean; id?: string;
+export function RelatedMulti({ related, value, onChange, disabled, id, filters }: {
+  related?: RelatedRef; value: number[]; onChange: (v: number[]) => void; disabled?: boolean; id?: string; filters?: Query;
 }) {
   const [labels, setLabels] = useState<Record<number, string>>({});
   return (
     <div className="stack-sm">
       {!disabled ? (
-        <RelatedSelect id={id} related={related} value={null} placeholder={`${t.add}…`} onChange={(next, row) => {
+        <RelatedSelect id={id} related={related} value={null} placeholder={`${t.add}…`} filters={filters} onChange={(next, row) => {
           if (next && !value.includes(next)) {
             onChange([...value, next]);
             if (row) setLabels((l) => ({ ...l, [next]: rowLabel(row) }));
@@ -413,7 +475,7 @@ function LocalFileInput({ id, value, onChange, disabled }: { id?: string; value:
     return (
       <div className="row-tight file-ref">
         <Paperclip aria-hidden /><span className="truncate">{value.name}</span><span className="xs muted">{fileSize(value.size)}</span>
-        {!disabled ? <button type="button" className="combo-clear inline" aria-label={t.remove} onClick={() => onChange(null)}><X aria-hidden /></button> : null}
+        {!disabled ? <button type="button" className="combo-clear" style={{ position: "static", translate: "none" }} aria-label={t.remove} onClick={() => onChange(null)}><X aria-hidden /></button> : null}
       </div>
     );
   }
@@ -452,11 +514,11 @@ export function FileInput({ value, onChange, disabled, image, id }: {
           <FileText aria-hidden />
           {file.url ? <a href={file.inline_url ?? file.url} target="_blank" rel="noreferrer" className="truncate">{file.name}</a> : <span className="truncate">{file.name}</span>}
           <span className="xs muted">{fileSize(file.size)}</span>
-          {!disabled ? <button type="button" className="combo-clear inline" aria-label={`${t.remove}: ${file.name}`} onClick={() => onChange(null)}><X aria-hidden /></button> : null}
+          {!disabled ? <button type="button" className="combo-clear" style={{ position: "static", translate: "none" }} aria-label={`${t.remove}: ${file.name}`} onClick={() => onChange(null)}><X aria-hidden /></button> : null}
         </div>
       ) : typeof value === "number" ? <span className="muted">#{value}</span> : null}
       {!disabled && !file ? <DropZone id={id} onFile={(f) => void upload(f)} busy={busy} accept={image ? "image/*" : undefined} /> : null}
-      {error ? <span className="field"><span className="error">{error}</span></span> : null}
+      {error ? <span className="ea-field"><span className="error">{error}</span></span> : null}
     </div>
   );
 }
