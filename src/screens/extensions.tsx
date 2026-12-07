@@ -9,7 +9,7 @@ import { api, API_BASE, download } from "@/api/client";
 import type { ResourceMeta, Row } from "@/api/types";
 import { Bullet, Kpi, Kpis, Meter } from "@/components/dashboard";
 import {
-  Alert, Badge, Button, Drawer, EmptyState, ErrorState, Panel, Skeleton, SkeletonPanel, statusTone,
+  Alert, Badge, Button, EmptyState, ErrorState, Panel, Skeleton, SkeletonPanel, statusTone,
 } from "@/components/ui";
 import { t } from "@/i18n/mk";
 import { formatWhole, formatMoney, formatNumber, num } from "@/lib/format";
@@ -19,7 +19,7 @@ import { BoqEditor } from "./boqEditor";
 import { OfferItems } from "./offerItems";
 import { PayrollAttendance } from "./payrollDetail";
 import { QuotationCompare } from "./procurement";
-import { ResourceForm } from "./ResourceForm";
+import { ResourceFormDialog } from "./ResourceForm";
 import { ResourceList } from "./ResourceList";
 import { tr } from "@/i18n";
 
@@ -43,10 +43,8 @@ export function ChildTable({ spec, parent }: { spec: ChildSpec; parent: Row }) {
       <ResourceList meta={m} baseQuery={{ [spec.fk]: parent.id }} embedded
         headerExtra={m.permissions.add ? <Button size="sm" variant="primary" icon={Plus} onClick={() => setAdding(true)}>{t.add}</Button> : null} />
       {adding ? (
-        <Drawer narrow title={`${m.title_singular || m.title}: ${t.addNew.toLowerCase()}`} onClose={() => setAdding(false)}>
-          <ResourceForm meta={m} defaults={{ [spec.fk]: parent.id }} compact
-            onSaved={() => { setAdding(false); invalidate(); }} onCancel={() => setAdding(false)} />
-        </Drawer>
+        <ResourceFormDialog meta={m} defaults={{ [spec.fk]: parent.id }} title={`${m.title_singular || m.title}: ${t.addNew.toLowerCase()}`}
+          onClose={() => setAdding(false)} onSaved={() => { setAdding(false); invalidate(); }} />
       ) : null}
     </section>
   );

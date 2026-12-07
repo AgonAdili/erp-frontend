@@ -11,7 +11,7 @@ import { FieldInput } from "@/components/inputs";
 import { RowsEditor, rowsPayload } from "@/components/rows";
 import { useSession } from "@/auth/session";
 import { useEntity } from "@/app/prefs";
-import { Alert, Button, Field, Kbd, Modal, useToast } from "@/components/ui";
+import { Alert, Button, Field, Kbd, Modal, useConfirm, useToast } from "@/components/ui";
 import { t } from "@/i18n/mk";
 import { routeFor, useSave } from "@/meta/hooks";
 
@@ -129,6 +129,31 @@ function LeaveGuard({ when }: { when: boolean }) {
   );
 }
 
+/** Every record is added and edited in a dialog, as the employee is: a large dialog over the page with the form's
+ * sections; closing it with something typed asks first. Saved, it calls `onSaved` (which closes it) or else `onClose`. */
+export function ResourceFormDialog({ title, onClose, onSaved, ...form }: Omit<Parameters<typeof ResourceForm>[0], "compact" | "onCancel" | "onDirtyChange" | "onSaved"> & {
+  title: ReactNode;
+  onClose: () => void;
+  onSaved?: (row: Row) => void;
+}) {
+  const { confirm, dialog } = useConfirm();
+  const dirty = useRef(false);
+  const close = async (force = false) => {
+    if (!force && dirty.current && !(await confirm({ title: t.leaveTitle, text: t.leaveText, confirmLabel: t.leave, danger: true }))) return;
+    dirty.current = false;
+    onClose();
+  };
+  return (
+    <>
+      <Modal size="lg" title={title} onClose={() => void close()}>
+        <ResourceForm {...form} compact onCancel={() => void close()} onDirtyChange={(d) => { dirty.current = d; }}
+          onSaved={(saved) => { dirty.current = false; if (onSaved) onSaved(saved); else onClose(); }} />
+      </Modal>
+      {dialog}
+    </>
+  );
+}
+
 export function ResourceForm({
   meta, row, onSaved, onCancel, defaults, compact, submitTo, locked, submitLabel, onDirtyChange,
 }: {
@@ -137,7 +162,7 @@ export function ResourceForm({
   onSaved?: (row: Row) => void;
   onCancel?: () => void;
   defaults?: Record<string, unknown>;
-  /** In a dialog or drawer: no sections, no sticky bar. */
+  /** In a dialog or drawer: no sticky bar, two fields to a row. */
   compact?: boolean;
   /** Send the form somewhere else than the resource (an action that creates this record, e.g. closing a travel
    * order creates its daily report). */
@@ -444,7 +469,7 @@ export function ResourceForm({
     sections = sections.filter(([, l]) => l.some((f) => !behaviour.hidden?.(f.name, values, ctx)));
     useSections = sections.length > 1;
   } else {
-    useSections = !compact && header.length > 8;
+    useSections = header.length > 8;
     sections = useSections
       ? (Object.keys(SECTION_TITLES) as SectionKey[]).map((k) => [SECTION_TITLES[k], header.filter((f) => sectionOf(f) === k)] as [string, FieldMeta[]]).filter(([, l]) => l.length)
       : [[SECTION_TITLES.main, header]];

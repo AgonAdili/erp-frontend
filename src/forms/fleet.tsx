@@ -29,10 +29,12 @@ const ROAD_VEHICLES = { category__in: "TRUCK,TRAILER,VAN,CAR" };
 const ACTIVE_ONLY = new Set([
   "driver", "project", "km_start", "km_end", "km_worked", "hours_start", "hours_end", "hours_worked", "fuel_liters",
   "price_per_liter", "fuel_vendor", "total_fuel_price_mkd", "paytoll_mkd", "additional_expenses_mkd",
-  "calculated_consumption", "defects", "has_incident", "incident_cost_estimate_mkd", "report_photo", "status",
+  "calculated_consumption", "consumption_by_hours", "defects", "has_incident", "incident_cost_estimate_mkd",
+  "report_photo", "status",
 ]);
-const KM = new Set(["km_start", "km_end", "km_worked"]);
-const HOURS = new Set(["hours_start", "hours_end", "hours_worked"]);
+// the expected consumption sits beside what it is worked out from: km worked, or hours worked for machinery
+const KM = new Set(["km_start", "km_end", "km_worked", "calculated_consumption"]);
+const HOURS = new Set(["hours_start", "hours_end", "hours_worked", "consumption_by_hours"]);
 
 /** Expected fuel by the vehicle's norm: equipment hours × L/h, other vehicles km / 100 × L/100 km. */
 function consumption(v: Values, m?: Metrics): string {
@@ -74,10 +76,10 @@ function reportHints(v: Values, ctx: FormContext): Record<string, Hint | undefin
 const dailyReport: FormBehaviour = {
   sections: [
     { title: tr("Основни податоци"), fields: ["date", "vehicle", "is_active", "driver", "project", "legal_entity"] },
-    { title: tr("Километража"), fields: ["km_start", "km_end", "km_worked"] },
-    { title: tr("Моточасови"), fields: ["hours_start", "hours_end", "hours_worked"] },
+    { title: tr("Километража"), fields: ["km_start", "km_end", "km_worked", "calculated_consumption"] },
+    { title: tr("Моточасови"), fields: ["hours_start", "hours_end", "hours_worked", "consumption_by_hours"] },
     { title: tr("Гориво и трошоци"), fields: ["fuel_liters", "price_per_liter", "fuel_vendor", "total_fuel_price_mkd",
-      "paytoll_mkd", "additional_expenses_mkd", "calculated_consumption"] },
+      "paytoll_mkd", "additional_expenses_mkd"] },
     { title: tr("Дефекти и инциденти"), fields: ["defects", "has_incident", "incident_cost_estimate_mkd", "report_photo"] },
     { title: tr("Статус"), fields: ["status"] },
   ],
@@ -94,6 +96,9 @@ const dailyReport: FormBehaviour = {
   }],
   derive: reportDerive,
   show: ["calculated_consumption"],
+  // the same value in the machinery hours section (the field itself is in the km section)
+  virtual: [{ name: "consumption_by_hours", label: tr("Пресметана потрошувачка"), type: "decimal",
+    compute: (v) => n(v.calculated_consumption), help: tr("Работни часови × потрошувачка на час") }],
   hidden: (name, v, ctx) => {
     if (!v.is_active && ACTIVE_ONLY.has(name)) return true;
     if (name === "incident_cost_estimate_mkd") return !v.has_incident;
@@ -299,7 +304,13 @@ const documents: FormBehaviour = {
     ? { end_date: { tone: "danger", block: true, text: tr("Датумот на истек е пред датумот на почеток.") } } : {}),
 };
 
+/** A driver: their photo as a round picture (form and record page), as for an employee. */
+const driver: FormBehaviour = {
+  avatar: { field: "photo", name: (v) => String(v.name_surname ?? "") },
+};
+
 export const FLEET_FORMS: Record<string, FormBehaviour> = {
+  "fleet.drivers": driver,
   "fleet.reports": dailyReport,
   "fleet.travel_orders": travelOrder,
   "fleet.maintenance": maintenance,

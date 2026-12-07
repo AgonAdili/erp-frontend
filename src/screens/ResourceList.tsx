@@ -14,7 +14,7 @@ import { useStored } from "@/app/prefs";
 import { RelatedSelect } from "@/components/inputs";
 import { useTrackTask } from "@/components/tasks";
 import {
-  Badge, Button, Drawer, EmptyState, ErrorState, IconButton, Menu, Modal, PageHeader, Popover, SkeletonRows, statusTone,
+  Badge, Button, Drawer, EmptyState, ErrorState, IconButton, Menu, PageHeader, Popover, SkeletonRows, statusTone,
   Tooltip, useConfirm, useToast, type MenuEntry,
 } from "@/components/ui";
 import { t } from "@/i18n/mk";
@@ -23,10 +23,7 @@ import { routeFor, useInvalidateResource, useList } from "@/meta/hooks";
 
 import { ActionButton, actionKind } from "./actions";
 import { ResourceDetail } from "./ResourceDetail";
-import { ResourceForm } from "./ResourceForm";
-
-/** Resources whose new record is filled in a dialog over the list instead of its own page. */
-const CREATE_IN_DIALOG = new Set(["master_data.employees"]);
+import { ResourceFormDialog } from "./ResourceForm";
 import { tr } from "@/i18n";
 
 const RESERVED = new Set(["page", "page_size", "search", "ordering"]);
@@ -34,6 +31,22 @@ const PAGE_SIZES = [25, 50, 100];
 
 export function isStatusColumn(name: string) {
   return name === "status" || name.endsWith("_status") || name === "state" || name === "stage";
+}
+
+/** How a text column of a list shows long values: by resource, then the default for any text column.
+ * A number: widest it grows (px), longer values end in "…" and show whole on hover. "fit": the whole value on one
+ * line. "wrap": the whole value, on more lines when needed. Dates, numbers, yes / no and status are always one line. */
+type ColumnFit = number | "fit" | "wrap";
+const COLUMN_WIDTHS: Record<string, Record<string, ColumnFit>> = {
+  // the whole information is shown
+  "fleet.travel_orders": { order_number: "fit", driver: "fit", vehicle: "fit", route: "wrap", project: "wrap" },
+};
+const TEXT_COLUMN_WIDTH = 280;
+const ONE_LINE: ReadonlySet<string> = new Set(["integer", "decimal", "date", "datetime", "time", "boolean"]);
+
+function columnFit(key: string, col: ColumnMeta): ColumnFit {
+  if (ONE_LINE.has(col.type) || isStatusColumn(col.name)) return "fit";
+  return COLUMN_WIDTHS[key]?.[col.name] ?? TEXT_COLUMN_WIDTH;
 }
 
 export function Cell({ row, col }: { row: Row; col: ColumnMeta }) {
@@ -153,14 +166,8 @@ export function ResourceList({ meta, baseQuery, embedded, headerExtra }: {
   const { confirm, dialog } = useConfirm();
   const invalidate = useInvalidateResource(meta.endpoint);
   const [creating, setCreating] = useState(false);
-  const createDirty = useRef(false);
-  // closing the dialog with something typed asks first (the page form has the leave guard for this)
-  const closeNew = async (force = false) => {
-    if (!force && createDirty.current && !(await confirm({ title: t.leaveTitle, text: t.leaveText, confirmLabel: t.leave, danger: true }))) return;
-    createDirty.current = false;
-    setCreating(false);
-  };
-  const openNew = () => (CREATE_IN_DIALOG.has(meta.key) ? setCreating(true) : navigate(`${route}/new`));
+  // a new record is filled in a dialog over the list (as the employee is)
+  const openNew = () => setCreating(true);
   const searchRef = useRef<HTMLInputElement>(null);
   const tableRef = useRef<HTMLTableSectionElement>(null);
   const [searchText, setSearchText] = useState(state.get("search") ?? "");
@@ -380,11 +387,20 @@ export function ResourceList({ meta, baseQuery, embedded, headerExtra }: {
                       onChange={(e) => setSelected((s) => e.target.checked ? [...s, row.id] : s.filter((x) => x !== row.id))} />
                   </td>
                 ) : null}
-                {columns.map((c, i) => (
-                  <td key={c.name} className={`${isNumericType(c.type) ? "num" : ""} ${i === 0 ? "sticky-col" : ""}`}>
-                    {i === 0 ? <Link to={`${route}/${row.id}`}><Cell row={row} col={c} /></Link> : <Cell row={row} col={c} />}
-                  </td>
-                ))}
+                {columns.map((c, i) => {
+                  const fit = columnFit(meta.key, c);
+                  const clip = typeof fit === "number" ? fit : undefined;
+                  const cell = clip ? (
+                    <span className="cell-clip" style={{ maxWidth: clip }} title={displayValue(row, c.name, c.type) || undefined}>
+                      <Cell row={row} col={c} />
+                    </span>
+                  ) : <Cell row={row} col={c} />;
+                  return (
+                    <td key={c.name} className={`${isNumericType(c.type) ? "num" : ""} ${fit === "fit" ? "nowrap" : ""} ${i === 0 ? "sticky-col" : ""}`}>
+                      {i === 0 ? <Link to={`${route}/${row.id}`}>{cell}</Link> : cell}
+                    </td>
+                  );
+                })}
                 <td className="right">
                   <span className="row-actions">
                     <IconButton label={t.peek} icon={Eye} size="sm" onClick={() => setPeek(row.id)} />
@@ -485,10 +501,9 @@ export function ResourceList({ meta, baseQuery, embedded, headerExtra }: {
         </div>
       ) : null}
       {creating ? (
-        <Modal size="lg" title={`${meta.title_singular || meta.title}: ${t.addNew.toLowerCase()}`} onClose={() => void closeNew()}>
-          <ResourceForm meta={meta} compact onCancel={() => void closeNew()} onDirtyChange={(d) => { createDirty.current = d; }}
-            onSaved={() => { void closeNew(true); invalidate(); }} />
-        </Modal>
+        <ResourceFormDialog meta={meta}
+          title={`${meta.title_singular || meta.title}: ${t.addNew.toLowerCase()}`}
+          onClose={() => setCreating(false)} onSaved={() => { setCreating(false); invalidate(); }} />
       ) : null}
       {peek !== null ? (
         <Drawer title={String(rows.find((r) => r.id === peek)?._label ?? `#${peek}`)} onClose={() => setPeek(null)}

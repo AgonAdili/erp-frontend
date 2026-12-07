@@ -73,3 +73,15 @@ export function AvatarInput({ value, onChange, name, disabled, label }: {
     </div>
   );
 }
+
+/** A person's photo where it is only shown (the page title of their record): round, initials until there is one. */
+export function AvatarImage({ value, name, className }: { value: unknown; name: string; className?: string }) {
+  const file = value && typeof value === "object" ? (value as StoredFileRef) : null;
+  const src = file?.inline_url ?? file?.url ?? null;
+  return (
+    <span className={`ea-avatar is-static${className ? ` ${className}` : ""}`} aria-hidden>
+      {src ? <img src={src} alt="" /> : <span className="ea-avatar-initials">{initials(name)}</span>}
+    </span>
+  );
+}
+

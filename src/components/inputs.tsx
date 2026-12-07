@@ -1,5 +1,6 @@
 /** Inputs chosen by field metadata type, plus the related-record and file pickers. */
-import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import { FileText, Paperclip, Upload, X } from "@/components/icons";
 
@@ -130,6 +131,38 @@ export function rowLabel(row: Row): string {
   return String(row._label ?? row.name ?? row.title ?? row.code ?? row.id);
 }
 
+/** Where an open picker list is drawn: on top of the page, so nothing after the field covers it and no scrolling
+ * box (a table, a dialog's body) cuts it off. In a dialog it goes into the dialog's own element (a click there is
+ * inside the dialog), otherwise into the body. Under the field, or above it when there is no room below. */
+function useFloatingList(open: boolean, anchor: RefObject<HTMLElement | null>) {
+  const [box, setBox] = useState<{ host: HTMLElement; style: CSSProperties } | null>(null);
+  useLayoutEffect(() => {
+    const el = anchor.current;
+    if (!open || !el) { setBox(null); return; }
+    const host = el.closest<HTMLElement>("[role=dialog]") ?? document.body;
+    const place = () => {
+      const r = el.getBoundingClientRect();
+      // in the body: fixed to the window; in a dialog: absolute in the dialog (it is the list's containing block)
+      const inBody = host === document.body;
+      const hr = inBody ? { top: 0, left: 0 } : host.getBoundingClientRect();
+      const dx = inBody ? 0 : hr.left + host.clientLeft;
+      const dy = inBody ? 0 : hr.top + host.clientTop;
+      const below = window.innerHeight - r.bottom;
+      const up = below < 220 && r.top > below;
+      setBox({ host, style: {
+        position: inBody ? "fixed" : "absolute", left: r.left - dx, width: Math.max(r.width, 220),
+        maxHeight: Math.max(120, Math.min(280, (up ? r.top : below) - 12)),
+        ...(up ? { top: r.top - dy - 4, transform: "translateY(-100%)" } : { top: r.bottom - dy + 4 }),
+      } });
+    };
+    place();
+    window.addEventListener("scroll", place, true);
+    window.addEventListener("resize", place);
+    return () => { window.removeEventListener("scroll", place, true); window.removeEventListener("resize", place); };
+  }, [open, anchor]);
+  return box;
+}
+
 /** Search-as-you-type picker over the related resource's list endpoint (?search=). */
 export function RelatedSelect({
   related, value, onChange, disabled, initialLabel, invalid, id, placeholder, filters,
@@ -151,11 +184,17 @@ export function RelatedSelect({
   const search = useDebounced(text);
   const endpoint = related?.endpoint;
   const ref = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const listId = useId();
+  const floating = useFloatingList(open && !disabled && Boolean(endpoint), ref);
 
   useEffect(() => setLabel(initialLabel ?? ""), [initialLabel]);
   useEffect(() => {
-    const onDoc = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && setOpen(false);
+    const onDoc = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (ref.current?.contains(target) || listRef.current?.contains(target)) return;
+      setOpen(false);
+    };
     document.addEventListener("mousedown", onDoc);
     return () => document.removeEventListener("mousedown", onDoc);
   }, []);
@@ -217,8 +256,8 @@ export function RelatedSelect({
           <button type="button" className="combo-clear" aria-label={`${t.remove}: ${shown}`} onClick={() => pick(null)}><X aria-hidden /></button>
         ) : null}
       </div>
-      {open && !disabled ? (
-        <div className="options" role="listbox" id={listId}>
+      {open && !disabled && floating ? createPortal(
+        <div ref={listRef} className="combo-list" role="listbox" id={listId} style={floating.style}>
           {options.isLoading ? <div className="hint">{t.loading}</div> : null}
           {rows.map((row, i) => (
             <button key={row.id} id={`${listId}-${row.id}`} type="button" role="option" aria-selected={row.id === value}
@@ -229,7 +268,8 @@ export function RelatedSelect({
           ))}
           {!options.isLoading && rows.length === 0 ? <div className="hint">{search ? tr("Ништо за „{0}“.", search) : t.noResults}</div> : null}
           {options.data && options.data.count > rows.length ? <div className="hint">{tr("Уште")}{" "}{options.data.count - rows.length}{" "}{tr("— пребарајте подетално.")}</div> : null}
-        </div>
+        </div>,
+        floating.host,
       ) : null}
     </div>
   );

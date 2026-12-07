@@ -262,12 +262,15 @@ export function QueryState<T>({ q, children, skeleton }: {
 
 // ── page structure ────────────────────────────────────────────────────────────
 
-export function PageHeader({ title, subtitle, back, status, actions, children }: {
+export function PageHeader({ title, subtitle, back, status, actions, children, media }: {
   title: ReactNode; subtitle?: ReactNode; back?: { to: string; label: string }; status?: ReactNode;
   actions?: ReactNode; children?: ReactNode;
+  /** Shown before the title block, as tall as it (a person's photo). */
+  media?: ReactNode;
 }) {
   return (
     <header className="ea-page-head">
+      {media ? <div className="ea-page-media">{media}</div> : null}
       <div className="ea-page-text">
         {back ? <Link to={back.to} className="ea-page-parent"><ChevronLeft aria-hidden />{back.label}</Link> : null}
         <h1 className="ea-page-title">{title}{status}</h1>

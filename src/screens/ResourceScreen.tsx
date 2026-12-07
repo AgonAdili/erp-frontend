@@ -1,15 +1,16 @@
-/** Route `/:module/:path[/new|/:id]` → the generic list, form or detail of that API resource. */
-import { useParams, useSearchParams } from "react-router-dom";
+/** Route `/:module/:path[/new|/:id]` → the generic list, form or detail of that API resource. `/new` is the list with
+ * the new record's dialog open over it (every form is a dialog). */
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import type { ResourceMeta } from "@/api/types";
 import { ApiError } from "@/api/client";
-import { ErrorState, PageHeader, Panel, Skeleton, SkeletonRows } from "@/components/ui";
+import { ErrorState, Skeleton, SkeletonRows } from "@/components/ui";
 import { t } from "@/i18n/mk";
 import { Page } from "@/layout/Page";
-import { endpointFor, routeFor, useMeta } from "@/meta/hooks";
+import { endpointFor, routeFor, useInvalidateResource, useMeta } from "@/meta/hooks";
 import { Forbidden, NotFound } from "@/layout/NotFound";
 
 import { ResourceDetail } from "./ResourceDetail";
-import { ResourceForm } from "./ResourceForm";
+import { ResourceFormDialog } from "./ResourceForm";
 import { ResourceList } from "./ResourceList";
 
 export function ResourceScreen({ mode }: { mode: "list" | "new" | "detail" }) {
@@ -17,6 +18,8 @@ export function ResourceScreen({ mode }: { mode: "list" | "new" | "detail" }) {
   const endpoint = endpointFor(module, path);
   const meta = useMeta(endpoint);
   const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const invalidate = useInvalidateResource(endpoint);
   if (meta.isLoading) {
     return (
       <div className="ea-page">
@@ -32,10 +35,14 @@ export function ResourceScreen({ mode }: { mode: "list" | "new" | "detail" }) {
   if (!m.permissions.view) return <Forbidden />;
   if (mode === "new") {
     if (!m.permissions.add) return <Forbidden />;
+    const title = `${m.title_singular || m.title}: ${t.addNew.toLowerCase()}`;
+    // closed or saved: back where the link came from (or the list)
+    const back = () => (window.history.state?.idx > 0 ? navigate(-1) : navigate(routeFor(m.endpoint), { replace: true }));
     return (
-      <Page title={`${m.title_singular || m.title}: ${t.addNew.toLowerCase()}`} narrow>
-        <PageHeader back={{ to: routeFor(m.endpoint), label: m.title }} title={`${m.title_singular || m.title}`} subtitle={t.addNew} />
-        <Panel><ResourceForm meta={m} defaults={linkDefaults(m, params)} /></Panel>
+      <Page title={title}>
+        <ResourceList meta={m} />
+        <ResourceFormDialog meta={m} title={title} defaults={linkDefaults(m, params)} onClose={back}
+          onSaved={() => { invalidate(); back(); }} />
       </Page>
     );
   }

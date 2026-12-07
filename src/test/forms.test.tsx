@@ -74,6 +74,8 @@ describe("daily report form", () => {
     await userEvent.type(screen.getByLabelText("km_end"), "1300");
     expect((screen.getByLabelText("km_worked") as HTMLInputElement).value).toBe("100");
     expect((screen.getByLabelText("calculated_consumption") as HTMLInputElement).value).toBe("30.00");
+    // right next to the km worked
+    expect(screen.getByRole("region", { name: "Километража" })).toContainElement(screen.getByLabelText("calculated_consumption"));
     await userEvent.type(screen.getByLabelText("fuel_liters"), "40");
     await userEvent.type(screen.getByLabelText("price_per_liter"), "80");
     expect((screen.getByLabelText("total_fuel_price_mkd") as HTMLInputElement).value).toBe("3200.00");
@@ -92,7 +94,10 @@ describe("daily report form", () => {
     await userEvent.clear(screen.getByLabelText("hours_end"));
     await userEvent.type(screen.getByLabelText("hours_end"), "520.5");
     expect((screen.getByLabelText("hours_worked") as HTMLInputElement).value).toBe("8.00");
-    expect((screen.getByLabelText("calculated_consumption") as HTMLInputElement).value).toBe("96.00");
+    // beside the hours worked (the km section, where the field itself is, is hidden for machinery)
+    expect(screen.queryByLabelText("calculated_consumption")).not.toBeInTheDocument();
+    expect((screen.getByLabelText("Пресметана потрошувачка") as HTMLInputElement).value).toBe("96.00");
+    expect(screen.getByRole("region", { name: "Моточасови" })).toContainElement(screen.getByLabelText("Пресметана потрошувачка"));
     await userEvent.click(screen.getByRole("switch"));
     expect(screen.queryByLabelText("hours_start")).not.toBeInTheDocument();
   });
@@ -126,6 +131,25 @@ describe("payroll form", () => {
     await userEvent.type(screen.getByLabelText(/^bonuses/), "400");
     expect(total.value).toBe("33000.00");
     expect((screen.getByLabelText(/amount_paid_in_cash/) as HTMLInputElement).value).toBe("8000.00");
+  });
+
+  it("fills the month's tolls and other costs, which can be changed and count in the total", async () => {
+    const M = meta("hr.payroll", "/api/v1/hr/payroll/", [...PAYROLL.fields, fld("travel_expenses", "decimal")]);
+    routes({
+      "/api/v1/hr/payroll/preview/": { base_salary: "50000.00", overtime_pay: "0.00", meal_expenses: "0.00",
+        late_deduction_pay: "0.00", loan_deductions: "0.00", bailiff_deductions: "0.00", bonuses: "0.00",
+        deductions: "0.00", travel_expenses: "1260.00", total_salary: "51260.00", amount_paid_via_bank: "40000.00",
+        amount_paid_in_cash: "11260.00", bailiff_details: [], advance: "0.00" },
+    });
+    wrap(<ResourceForm meta={M} defaults={{ employee: 12 }} onSaved={() => undefined} />);
+    const travel = screen.getByLabelText(/^travel_expenses/) as HTMLInputElement;
+    await waitFor(() => expect(travel.value).toBe("1260.00"));
+    const total = screen.getByLabelText(/total_salary/) as HTMLInputElement;
+    expect(total.value).toBe("51260.00");
+    await userEvent.clear(travel);
+    await userEvent.type(travel, "1000");
+    expect(total.value).toBe("51000.00");
+    expect((screen.getByLabelText(/amount_paid_in_cash/) as HTMLInputElement).value).toBe("11000.00");
   });
 
   it("formats hours as hours and minutes", () => {
@@ -244,6 +268,20 @@ describe("employee list", () => {
     expect(dialog).toHaveTextContent(t.addNew.toLowerCase());
     expect(screen.getByLabelText("Име")).toBeInTheDocument();
   });
+
+  it("adds any other record in the same dialog, and asks before closing it with something typed", async () => {
+    const { ResourceList } = await import("@/screens/ResourceList");
+    const { t } = await import("@/i18n/mk");
+    const VEH = meta("assets.vehicles", "/api/v1/assets/vehicles/", [fld("plate", "string", { label: "Регистрација" })]);
+    routes({});
+    wrap(<ResourceList meta={VEH} />);
+    await userEvent.click((await screen.findAllByRole("button", { name: t.add }))[0]);
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent(t.addNew.toLowerCase());
+    await userEvent.type(screen.getByLabelText("Регистрација"), "SK-123");
+    await userEvent.click(screen.getByRole("button", { name: t.cancel }));
+    expect(await screen.findByText(t.leaveText)).toBeInTheDocument();
+  });
 });
 
 describe("errors on fields the form does not show", () => {
@@ -258,5 +296,45 @@ describe("errors on fields the form does not show", () => {
     await userEvent.type(screen.getByLabelText("Име"), "Ана");
     await userEvent.click(screen.getByRole("button", { name: "Зачувај" }));
     expect(await screen.findByText("Правно лице: Нема правно лице за записот.")).toBeInTheDocument();
+  });
+});
+
+describe("record picker list", () => {
+  const EMPLOYEES = { count: 2, page: 1, page_size: 20, pages: 1, results: [{ id: 1, _label: "Ана Петрова" }, { id: 2, _label: "Марко Илиев" }] };
+
+  it("opens over the page (not inside the field's box) and picks a row", async () => {
+    const { RelatedSelect } = await import("@/components/inputs");
+    routes({ "/api/v1/people/employees/": EMPLOYEES });
+    const picked = vi.fn();
+    const { container } = wrap(
+      <div style={{ overflow: "hidden", height: 40 }}>
+        <RelatedSelect id="emp" related={{ endpoint: "/api/v1/people/employees/" }} value={null} onChange={picked} />
+      </div>,
+    );
+    await userEvent.click(screen.getByRole("combobox"));
+    const list = await screen.findByRole("listbox");
+    expect(container.contains(list)).toBe(false);
+    await userEvent.click(await screen.findByRole("option", { name: "Марко Илиев" }));
+    expect(picked).toHaveBeenCalledWith(2, expect.objectContaining({ id: 2 }));
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+  });
+
+  it("in a dialog, stays in the dialog so picking a row does not close it", async () => {
+    const { RelatedSelect } = await import("@/components/inputs");
+    const { Modal } = await import("@/components/ui");
+    routes({ "/api/v1/people/employees/": EMPLOYEES });
+    const picked = vi.fn();
+    const closed = vi.fn();
+    wrap(
+      <Modal title="Нов запис" onClose={closed}>
+        <RelatedSelect id="emp" related={{ endpoint: "/api/v1/people/employees/" }} value={null} onChange={picked} />
+      </Modal>,
+    );
+    await userEvent.click(screen.getByRole("combobox"));
+    const list = await screen.findByRole("listbox");
+    expect(screen.getByRole("dialog")).toContainElement(list);
+    await userEvent.click(await screen.findByRole("option", { name: "Ана Петрова" }));
+    expect(picked).toHaveBeenCalledWith(1, expect.objectContaining({ id: 1 }));
+    expect(closed).not.toHaveBeenCalled();
   });
 });

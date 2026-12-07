@@ -23,7 +23,9 @@ import { routeFor, useDelete, useInvalidateResource, useRecord } from "@/meta/ho
 import { ActionButton, actionApplies, actionKind } from "./actions";
 import { CHILDREN, ChildTable, CUSTOM, HANDLED_ROWS, PANELS_FIRST } from "./extensions";
 import { MapPicker } from "@/forms/MapPicker";
-import { ResourceForm } from "./ResourceForm";
+import { AvatarImage } from "@/forms/Avatar";
+import { FORM_BEHAVIOURS } from "@/forms";
+import { ResourceFormDialog } from "./ResourceForm";
 import { isStatusColumn } from "./ResourceList";
 import { tr } from "@/i18n";
 
@@ -365,7 +367,10 @@ export function ResourceDetail({ meta, id, variant = "page" }: { meta: ResourceM
   const reports = actions.filter((a) => actionKind(a) !== "action");
   const primary: ActionMeta | undefined = transitions.find((a) => a.variant === "primary" && !a.danger) ?? transitions.find((a) => !a.danger);
   const others = transitions.filter((a) => a !== primary);
-  const fields = meta.fields.filter((f) => !SKIP.has(f.name) && f.type !== "rows" && !f.write_only && !f.hidden);
+  // a person's record (the form has their photo as an avatar): the photo goes on the title line, not in the fields
+  const avatar = FORM_BEHAVIOURS[meta.key]?.avatar;
+  const fields = meta.fields.filter((f) => !SKIP.has(f.name) && f.type !== "rows" && !f.write_only && !f.hidden
+    && f.name !== avatar?.field);
   const sField = statusField(meta);
   const sValue = sField ? String(row[sField.name] ?? "") : "";
   const sLabel = sField ? displayValue(row, sField.name, sField.type) : "";
@@ -393,14 +398,21 @@ export function ResourceDetail({ meta, id, variant = "page" }: { meta: ResourceM
 
   const actionBar = (
     <>
-      {primary && !editing ? <ActionButton meta={meta} action={primary} row={row} onDone={invalidate} size="md" variant="primary" /> : null}
-      {meta.permissions.edit && !editing ? <Button icon={Pencil} onClick={() => { setEditing(true); setTab("details"); }}>{t.edit}</Button> : null}
-      {!editing ? <Menu label={t.moreActions} items={menuItems} /> : null}
+      {primary ? <ActionButton meta={meta} action={primary} row={row} onDone={invalidate} size="md" variant="primary" /> : null}
+      {meta.permissions.edit ? <Button icon={Pencil} onClick={() => setEditing(true)}>{t.edit}</Button> : null}
+      <Menu label={t.moreActions} items={menuItems} />
       <div style={{ display: "none" }}>
         {[...others, ...reports].map((a) => <ActionButton key={a.name} meta={meta} action={a} row={row} onDone={invalidate} domId={`dact-${a.name}`} />)}
       </div>
     </>
   );
+
+  // edited in a dialog over the record, as every form is
+  const editForm = editing ? (
+    <ResourceFormDialog meta={meta} row={row} title={`${t.edit}: ${title}`}
+      onClose={() => { setEditing(false); void record.refetch(); }}
+      onSaved={() => { setEditing(false); invalidate(); }} />
+  ) : null;
 
   if (variant === "drawer") {
     return (
@@ -408,14 +420,9 @@ export function ResourceDetail({ meta, id, variant = "page" }: { meta: ResourceM
         {dialog}
         <div className="row">{sLabel ? <Badge tone={statusTone(sValue)}>{sLabel}</Badge> : null}<span className="spacer" />{actionBar}</div>
         {sField ? <Stepper field={sField} value={sValue} /> : null}
-        {editing ? (
-          <Panel><ResourceForm meta={meta} row={row} compact onSaved={() => { setEditing(false); invalidate(); }} onCancel={() => setEditing(false)} /></Panel>
-        ) : (
-          <>
-            {Custom && panelsFirst ? <Custom meta={meta} row={row} /> : null}
-            <FieldsPanel meta={meta} row={row} fields={fields} />
-          </>
-        )}
+        {Custom && panelsFirst ? <Custom meta={meta} row={row} /> : null}
+        <FieldsPanel meta={meta} row={row} fields={fields} />
+        {editForm}
       </div>
     );
   }
@@ -433,51 +440,44 @@ export function ResourceDetail({ meta, id, variant = "page" }: { meta: ResourceM
       <PageHeader
         back={{ to: route, label: meta.title }}
         title={title}
+        media={avatar ? <AvatarImage value={row[avatar.field]} name={avatar.name(row) || title} className="is-title" /> : undefined}
         status={sLabel ? <Badge tone={statusTone(sValue)}>{sLabel}</Badge> : null}
         subtitle={meta.title_singular}
         actions={actionBar}
       >
-        {sField && !editing ? <div style={{ marginTop: 10 }}><Stepper field={sField} value={sValue} /></div> : null}
+        {sField ? <div style={{ marginTop: 10 }}><Stepper field={sField} value={sValue} /></div> : null}
       </PageHeader>
-      {editing ? (
-        <Panel title={`${t.edit}: ${title}`}>
-          <ResourceForm meta={meta} row={row} onSaved={() => { setEditing(false); invalidate(); }}
-            onCancel={() => { setEditing(false); void record.refetch(); }} />
-        </Panel>
-      ) : (
-        <>
-          <Tabs<TabKey> value={tab} onChange={setTab} tabs={tabs} label={title} />
-          {tab === "details" ? (
-            <div className="detail-grid">
-              <div className="stack">
-                {Custom && panelsFirst ? <Custom meta={meta} row={row} /> : null}
-                <FieldsPanel meta={meta} row={row} fields={fields} />
-                <LocationMap row={row} />
-                {Custom && !panelsFirst ? <Custom meta={meta} row={row} /> : null}
-              </div>
-              <div className="detail-side">
-                <SideFacts meta={meta} row={row} />
-                {childSpecs.length ? (
-                  <Panel title={tr("Поврзани записи")}>
-                    <div className="stack-sm">
-                      {childSpecs.map((s) => (
-                        <button key={s.path} type="button" className="btn btn-ghost" style={{ justifyContent: "space-between" }} onClick={() => setTab(`child:${s.path}`)}>
-                          {s.label}<ChevronRight aria-hidden />
-                        </button>
-                      ))}
-                    </div>
-                  </Panel>
-                ) : null}
-              </div>
-            </div>
-          ) : null}
-          {tab.startsWith("child:") ? (
-            <ChildTable spec={childSpecs.find((s) => `child:${s.path}` === tab)!} parent={row} />
-          ) : null}
-          {tab === "activity" ? <Panel><Activity meta={meta} row={row} /></Panel> : null}
-          {tab === "attachments" ? <Panel><Attachments meta={meta} row={row} canEdit={meta.permissions.edit || can("*")} /></Panel> : null}
-        </>
-      )}
+      {editForm}
+      <Tabs<TabKey> value={tab} onChange={setTab} tabs={tabs} label={title} />
+      {tab === "details" ? (
+        <div className="detail-grid">
+          <div className="stack">
+            {Custom && panelsFirst ? <Custom meta={meta} row={row} /> : null}
+            <FieldsPanel meta={meta} row={row} fields={fields} />
+            <LocationMap row={row} />
+            {Custom && !panelsFirst ? <Custom meta={meta} row={row} /> : null}
+          </div>
+          <div className="detail-side">
+            <SideFacts meta={meta} row={row} />
+            {childSpecs.length ? (
+              <Panel title={tr("Поврзани записи")}>
+                <div className="stack-sm">
+                  {childSpecs.map((s) => (
+                    <button key={s.path} type="button" className="btn btn-ghost" style={{ justifyContent: "space-between" }} onClick={() => setTab(`child:${s.path}`)}>
+                      {s.label}<ChevronRight aria-hidden />
+                    </button>
+                  ))}
+                </div>
+              </Panel>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+      {tab.startsWith("child:") ? (
+        <ChildTable spec={childSpecs.find((s) => `child:${s.path}` === tab)!} parent={row} />
+      ) : null}
+      {tab === "activity" ? <Panel><Activity meta={meta} row={row} /></Panel> : null}
+      {tab === "attachments" ? <Panel><Attachments meta={meta} row={row} canEdit={meta.permissions.edit || can("*")} /></Panel> : null}
     </div>
   );
 }

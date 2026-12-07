@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { api, ApiError, API_BASE, newIdempotencyKey } from "@/api/client";
 import type { ActionMeta, Page, ResourceMeta, Row } from "@/api/types";
-import { Alert, Button, Drawer, ErrorState, Field, SkeletonPanel, useToast } from "@/components/ui";
+import { Alert, Button, ErrorState, Modal, Field, SkeletonPanel, useToast } from "@/components/ui";
 import { useTrackTask } from "@/components/tasks";
 import { travelOrderReportDefaults } from "@/forms/fleet";
 import { idOf } from "@/forms/behaviour";
@@ -33,9 +33,9 @@ function CompleteTravelOrder({ meta, action, row, onDone, size, domId, variant }
     <>
       <Button id={domId} size={size} variant={variant} onClick={() => setOpen(true)}>{action.label}</Button>
       {open && row ? (
-        <Drawer title={action.label} onClose={() => setOpen(false)}>
+        <Modal size="lg" title={action.label} onClose={() => setOpen(false)}>
           <CompleteTravelOrderForm meta={meta} row={row} onClose={() => setOpen(false)} onDone={onDone} />
-        </Drawer>
+        </Modal>
       ) : null}
     </>
   );
@@ -78,9 +78,9 @@ function GeneratePayrolls({ meta, action, size, domId, variant }: ActionFormProp
     <>
       <Button id={domId} size={size} variant={variant} onClick={() => setOpen(true)}>{action.label}</Button>
       {open ? (
-        <Drawer title={action.label} onClose={() => setOpen(false)}>
+        <Modal size="lg" title={action.label} onClose={() => setOpen(false)}>
           <GeneratePayrollsForm meta={meta} onClose={() => setOpen(false)} />
-        </Drawer>
+        </Modal>
       ) : null}
     </>
   );
@@ -185,9 +185,9 @@ function ReceiveGoods({ meta, action, row, onDone, size, domId, variant }: Actio
     <>
       <Button id={domId} size={size} variant={variant} onClick={() => setOpen(true)}>{action.label}</Button>
       {open && row ? (
-        <Drawer title={`${action.label}: ${String(row.po_number ?? "")}`} onClose={() => setOpen(false)}>
+        <Modal size="lg" title={`${action.label}: ${String(row.po_number ?? "")}`} onClose={() => setOpen(false)}>
           <ReceiveGoodsForm meta={meta} row={row} onClose={() => setOpen(false)} onDone={onDone} />
-        </Drawer>
+        </Modal>
       ) : null}
     </>
   );
@@ -293,9 +293,9 @@ function ClassifyRequest({ meta, action, row, onDone, size, domId, variant }: Ac
     <>
       <Button id={domId} size={size} variant={variant} onClick={() => setOpen(true)}>{action.label}</Button>
       {open && row ? (
-        <Drawer narrow title={action.label} onClose={() => setOpen(false)}>
+        <Modal title={action.label} onClose={() => setOpen(false)}>
           <ClassifyForm meta={meta} row={row} onClose={() => setOpen(false)} onDone={onDone} />
-        </Drawer>
+        </Modal>
       ) : null}
     </>
   );

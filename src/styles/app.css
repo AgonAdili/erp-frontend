@@ -58,10 +58,12 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--ea-brand); wid
 .combo-clear { position: absolute; right: 4px; top: 50%; translate: 0 -50%; border: 0; background: none; cursor: pointer; color: var(--ea-text-3); width: 24px; height: 24px; border-radius: var(--ea-r-control); display: grid; place-items: center; }
 .combo-clear:hover { color: var(--ea-text); background: var(--ea-subtle); }
 .combo-clear svg { width: 14px; height: 14px; }
-.combo .options, .popover-list { position: absolute; z-index: 40; left: 0; right: 0; top: calc(100% + 4px); background: var(--ea-surface); border: 1px solid var(--ea-line); border-radius: var(--ea-r-control); max-height: 280px; overflow: auto; padding: 4px; min-width: 220px; }
-.combo .options button, .popover-list button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 7px 10px; cursor: pointer; border-radius: var(--ea-r-control); color: var(--ea-text); font-size: var(--ea-fs-14); }
-.combo .options button:hover, .combo .options button.hl { background: var(--ea-subtle); color: var(--ea-text); }
-.combo .options .hint { padding: 8px 10px; font-size: var(--ea-fs-12); color: var(--ea-text-2); }
+/* a picker's open list, drawn over the page under its field (inputs.tsx useFloatingList sets where) */
+.combo-list { z-index: 60; background: var(--ea-surface); border: 1px solid var(--ea-line); border-radius: var(--ea-r-control); overflow: auto; padding: 4px; }
+.popover-list { position: absolute; z-index: 40; left: 0; right: 0; top: calc(100% + 4px); background: var(--ea-surface); border: 1px solid var(--ea-line); border-radius: var(--ea-r-control); max-height: 280px; overflow: auto; padding: 4px; min-width: 220px; }
+.combo-list button, .popover-list button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 7px 10px; cursor: pointer; border-radius: var(--ea-r-control); color: var(--ea-text); font-size: var(--ea-fs-14); }
+.combo-list button:hover, .combo-list button.hl { background: var(--ea-subtle); color: var(--ea-text); }
+.combo-list .hint { padding: 8px 10px; font-size: var(--ea-fs-12); color: var(--ea-text-2); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 4px 0 10px; border-radius: var(--ea-r-round); background: var(--ea-subtle); color: var(--ea-text); font-size: var(--ea-fs-12); font-weight: 500; max-width: 100%; }
 .chip button { border: 0; background: none; cursor: pointer; color: inherit; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; opacity: .7; }
@@ -360,6 +362,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--ea-brand); }
 /* tables: this app's helpers on top of .ea-table */
 .ea-table .num, .ea-table th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ea-table td { height: var(--row-h, 44px); }
+/* list cells stay one line: long text ends in "…" at its column's width (ResourceList COLUMN_WIDTHS), whole on hover */
+.ea-table .cell-clip { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 :root[data-density="compact"] .ea-table td { height: 32px; padding-block: 2px; }
 .ea-table tbody tr.clickable { cursor: pointer; }
 .ea-table tbody tr.selected, .ea-table tbody tr.active-row { background: var(--ea-subtle); box-shadow: inset 2px 0 0 var(--ea-text); }
@@ -503,3 +507,9 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--ea-brand); }
 .ea-avatar.is-over { border: 2px dashed var(--ea-brand); }
 .ea-avatar .spinner { position: absolute; }
 .ea-avatar-initials { font: var(--ea-fw-semibold) var(--ea-fs-20)/1 var(--ea-font); color: var(--ea-text-2); }
+/* shown only (a record's page title): no pointer; beside the back link, name and kind, as tall as those three lines,
+   so the header keeps its height */
+.ea-avatar.is-static { cursor: default; }
+.ea-page-media { flex: none; align-self: stretch; display: flex; align-items: center; }
+.ea-avatar.is-title { width: 80px; height: 80px; }
+.ea-avatar.is-title .ea-avatar-initials { font-size: var(--ea-fs-20); }

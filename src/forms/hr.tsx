@@ -30,7 +30,8 @@ interface Preview extends Record<string, unknown> {
 }
 
 function payrollTotal(v: Values): Values {
-  const total = n(v.base_salary) + n(v.overtime_pay) + n(v.bonuses) + n(v.meal_expenses) - n(v.late_deduction_pay)
+  const total = n(v.base_salary) + n(v.overtime_pay) + n(v.bonuses) + n(v.meal_expenses) + n(v.travel_expenses)
+    - n(v.late_deduction_pay)
     - n(v.deductions) - n(v.loan_deductions) - n(v.bailiff_deductions);
   return { total_salary: dec(total), amount_paid_in_cash: dec(Math.max(0, total - n(v.amount_paid_via_bank))) };
 }
@@ -38,7 +39,7 @@ function payrollTotal(v: Values): Values {
 const payroll: FormBehaviour = {
   sections: [
     { title: tr("Вработен и период"), fields: ["employee", "year", "month", "legal_entity"] },
-    { title: tr("Пресметка"), fields: ["base_salary", "overtime_pay", "meal_expenses", "bonuses", "deductions",
+    { title: tr("Пресметка"), fields: ["base_salary", "overtime_pay", "meal_expenses", "bonuses", "travel_expenses", "deductions",
       "late_deduction_pay", "loan_deductions", "bailiff_deductions", "total_salary"] },
     { title: tr("Исплата"), fields: ["amount_paid_via_bank", "amount_paid_in_cash", "notes"] },
   ],
@@ -60,10 +61,12 @@ const payroll: FormBehaviour = {
       for (const f of [...PAY_FIGURES, ...ATTENDANCE_FIGURES, "amount_paid_via_bank"]) if (f in p) out[f] = p[f];
       // only amounts the calculation found (a 0.00 left in the input would be typed after)
       for (const f of ["bonuses", "deductions"]) if (!ctx.touched.has(f) && n(p[f]) !== 0) out[f] = p[f];
+      // the employee's unpaid tolls and other costs of the month, unless typed (another month's amount is replaced)
+      if (!ctx.touched.has("travel_expenses") && "travel_expenses" in p) out.travel_expenses = p.travel_expenses;
       return out;
     },
   }],
-  derive: (v, changed) => (changed.length === 0 || changedAny(changed, "bonuses", "deductions", "amount_paid_via_bank",
+  derive: (v, changed) => (changed.length === 0 || changedAny(changed, "bonuses", "deductions", "travel_expenses", "amount_paid_via_bank",
     "base_salary", "overtime_pay", "meal_expenses", "loan_deductions", "bailiff_deductions", "late_deduction_pay")
     ? payrollTotal(v) : undefined),
   hints: (v) => (n(v.amount_paid_via_bank) > n(v.total_salary) && n(v.total_salary) >= 0
@@ -71,9 +74,10 @@ const payroll: FormBehaviour = {
     : {}),
   help: {
     bonuses: tr("Додавање бонуси ја зголемува вкупната плата."),
+    travel_expenses: tr("Неплатените патарини и други трошоци на вработениот за месецот; се враќаат со платата (во готово), без данок. При исплата трошоците се означуваат како платени."),
     deductions: tr("Додавање одбитоци ја намалува вкупната плата."),
     loan_deductions: tr("Ратите за заем автоматски се одбиваат."),
-    total_salary: tr("Вкупно = Основна + Прекувремена + Оброк + Бонуси − Одбитоци − Доцнење − Заеми − Извршувања"),
+    total_salary: tr("Вкупно = Основна + Прекувремена + Оброк + Бонуси + Патарини и трошоци − Одбитоци − Доцнење − Заеми − Извршувања"),
   },
   panels: [
     {
@@ -97,7 +101,7 @@ const payroll: FormBehaviour = {
         <>
           <Breakdown total={n(v.total_salary)} parts={[
             [tr("Основна"), n(v.base_salary)], [tr("Прекувремена"), n(v.overtime_pay)], [tr("Оброк"), n(v.meal_expenses)],
-            [tr("Бонус"), n(v.bonuses)], [tr("Одбиток"), -n(v.deductions)], [tr("Доцнење"), -n(v.late_deduction_pay)],
+            [tr("Бонус"), n(v.bonuses)], [tr("Патарини и трошоци"), n(v.travel_expenses)], [tr("Одбиток"), -n(v.deductions)], [tr("Доцнење"), -n(v.late_deduction_pay)],
             [tr("Заем"), -n(v.loan_deductions)], [tr("Извршител"), -n(v.bailiff_deductions)],
           ]} />
           <BailiffList preview={ctx.data.preview as Preview | undefined} />
@@ -193,11 +197,12 @@ const employee: FormBehaviour = {
   },
   hidden: (name, v) => {
     if (LICENCE.includes(name)) return !v.has_drivers_license;
-    if (name === "meal_price") return !v.meal_included;
     if (BANK.includes(name) && !v.is_registered) return true;
     if (v.salary_type === "DAILY") return MONTHLY.includes(name);
     return DAILY.includes(name);
   },
+  // the meal price is always shown; it can be entered only while a meal is included
+  disabled: (name, v) => name === "meal_price" && !v.meal_included,
   hints: (v) => {
     const out: Record<string, Hint | undefined> = {};
     if (n(v.salary_paid_via_bank) > n(v.net_salary) && n(v.net_salary) > 0) {
