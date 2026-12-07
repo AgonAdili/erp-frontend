@@ -1,6 +1,7 @@
 /** Display formatting (CORE 05, the company format in every UI language: 1.234.567,00 · 08.10.2026 · 08.10.2026 14:30). */
 import type { FieldType } from "@/api/types";
 import { tr } from "@/i18n";
+import { STATUS_LABELS } from "@/i18n/mk";
 
 /** Grouping and decimals done here, not by Intl: browsers without Macedonian locale data (Chrome, Edge) would
  * silently fall back to 1,234.56. */
@@ -18,6 +19,19 @@ export function formatMoney(value: unknown): string {
   if (value === null || value === undefined || value === "") return "";
   const n = typeof value === "number" ? value : Number(value);
   return Number.isFinite(n) ? group(n, 2, 2) : String(value);
+}
+
+/** "1.234.567,00 MKD": an amount with its ISO code after it (07 §3); the code comes from the record. */
+export function formatAmount(value: unknown, currency = "MKD"): string {
+  const s = formatMoney(value);
+  return s ? `${s} ${currency || "MKD"}` : "—";
+}
+
+/** "4.323.263 MKD": whole amounts for boards and summaries. */
+export function formatAmountWhole(value: unknown, currency = "MKD"): string {
+  if (value === null || value === undefined || value === "") return "—";
+  const n = Number(value);
+  return Number.isFinite(n) ? `${group(n, 0, 0)} ${currency || "MKD"}` : String(value);
 }
 
 export function formatNumber(value: unknown, places?: number): string {
@@ -49,22 +63,22 @@ export function formatWhole(value: unknown): string {
   return Number.isFinite(n) ? group(Math.round(n), 0, 0) : String(value);
 }
 
-/** 4.200.000 → "4,2 мил." — for chart axis ticks only (CORE 05: figures show the whole number). */
+/** 4.200.000 → "4,2 млн" — for chart axis ticks only (CORE 05: figures show the whole number). */
 export function formatCompact(value: unknown): string {
   if (value === null || value === undefined || value === "") return "";
   const n = typeof value === "number" ? value : Number(value);
   if (!Number.isFinite(n)) return String(value);
+  // short forms only from one million up (07 §3)
   const a = Math.abs(n);
-  if (a < 10_000) return group(n, 0, 0);
-  if (a < 1_000_000) return tr("{0} илј.", group(n / 1_000, 0, a < 100_000 ? 1 : 0));
-  if (a < 1_000_000_000) return tr("{0} мил.", group(n / 1_000_000, 0, 1));
-  return tr("{0} млрд.", group(n / 1_000_000_000, 0, 1));
+  if (a < 1_000_000) return group(n, 0, 0);
+  if (a < 1_000_000_000) return tr("{0} млн", group(n / 1_000_000, 0, 2));
+  return tr("{0} млрд", group(n / 1_000_000_000, 0, 2));
 }
 
 export function formatPercent(value: unknown, places = 1): string {
   if (value === null || value === undefined || value === "") return "";
   const n = Number(value);
-  return Number.isFinite(n) ? `${formatNumber(n, places)} %` : String(value);
+  return Number.isFinite(n) ? `${formatNumber(n, places)} %` : String(value);
 }
 
 /** A number from an API decimal string; 0 for empty. */
@@ -93,17 +107,19 @@ export function addDays(iso: string, days: number): string {
   return isoLocal(new Date(y, m - 1, d + days));
 }
 
-/** "Пред 5 мин", "вчера", or the date — for activity and notifications. */
+/** "пред 6 дена" up to seven days, then the date; a future time is never relative (07 §5). */
 export function formatRelative(value: unknown): string {
   if (!value) return "";
   const d = new Date(String(value));
   if (Number.isNaN(d.getTime())) return String(value);
   const diff = (Date.now() - d.getTime()) / 1000;
+  if (diff < 0) return formatDateTime(value);
   if (diff < 60) return tr("сега");
   if (diff < 3600) return tr("пред {0} мин", Math.floor(diff / 60));
-  if (diff < 86400 && new Date().getDate() === d.getDate()) return tr("пред {0} ч", Math.floor(diff / 3600));
-  if (diff < 172800) return tr("вчера {0}", formatDateTime(value).slice(11));
-  return formatDateTime(value);
+  if (diff < 86400) return tr("пред {0} ч", Math.floor(diff / 3600));
+  const days = Math.floor(diff / 86400);
+  if (days <= 7) return days === 1 ? tr("пред 1 ден") : tr("пред {0} дена", days);
+  return formatDate(isoLocal(d));
 }
 
 export function formatTime(value: unknown): string {
@@ -121,6 +137,7 @@ export function displayValue(row: Record<string, unknown>, name: string, type: F
   if (Array.isArray(labels)) return labels.join(", ");
   const value = getPath(row, name);
   if (value === null || value === undefined || value === "") return "";
+  if (typeof value === "string" && /(^status$|_status$|^state$)/.test(name) && STATUS_LABELS[value]) return STATUS_LABELS[value];
   switch (type) {
     case "boolean":
       return value ? tr("Да") : tr("Не");
@@ -140,7 +157,10 @@ export function displayValue(row: Record<string, unknown>, name: string, type: F
       return f && typeof f === "object" ? f.name ?? "" : String(value);
     }
     case "json":
-      return typeof value === "string" ? value : JSON.stringify(value);
+      if (typeof value === "string") return value;
+      // a list of plain values reads as a list, not as code
+      if (Array.isArray(value) && value.every((v) => v === null || typeof v !== "object")) return value.filter((v) => v != null && v !== "").join(", ");
+      return JSON.stringify(value);
     case "multichoice":
       return Array.isArray(value) ? value.join(", ") : String(value);
     default:

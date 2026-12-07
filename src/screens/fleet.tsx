@@ -5,7 +5,7 @@ import { Download } from "@/components/icons";
 
 import { api, API_BASE, download } from "@/api/client";
 import { HBars, Kpi, Kpis } from "@/components/dashboard";
-import { RelatedSelect } from "@/components/inputs";
+import { DateInput, RelatedSelect } from "@/components/inputs";
 import { Button, EmptyState, ErrorState, Field, PageHeader, Panel, Segmented, SkeletonRows, useToast } from "@/components/ui";
 import { Page } from "@/layout/Page";
 import { formatWhole, formatMoney, formatNumber, monthStartISO, num } from "@/lib/format";
@@ -44,19 +44,17 @@ export function FuelEfficiency() {
     <Page title={tr("Потрошувачка наспроти норма")}>
       <PageHeader title={tr("Потрошувачка на гориво наспроти норма")}
         subtitle={tr("Механизација: работни часови × L/час. Останати возила: km / 100 × L/100 km. Трошокот е по цената од извештајот.")}
-        actions={<Button icon={Download} onClick={() => void download(`${REPORTS}efficiency/`, { ...query, export: "csv" }).catch((e: Error) => toast(e.message, "danger"))}>{tr("Извези CSV")}</Button>} />
-      <Panel>
-        <div className="toolbar">
-          <Field label={tr("Од")} htmlFor="fe-start"><input id="fe-start" type="date" className="form-control" value={filters.start} onChange={(e) => set({ start: e.target.value })} /></Field>
-          <Field label={tr("До")} htmlFor="fe-end"><input id="fe-end" type="date" className="form-control" value={filters.end} onChange={(e) => set({ end: e.target.value })} /></Field>
+        actions={<Button icon={Download} onClick={() => void download(`${REPORTS}efficiency/`, { ...query, export: "csv" }).catch((e: Error) => toast(e.message, "danger"))}>{tr("Извези CSV")}</Button>}
+        controls={<>
+          <Field label={tr("Од")} htmlFor="fe-start"><DateInput id="fe-start" value={filters.start} onChange={(v) => set({ start: v ?? "" })} /></Field>
+          <Field label={tr("До")} htmlFor="fe-end"><DateInput id="fe-end" value={filters.end} onChange={(v) => set({ end: v ?? "" })} /></Field>
           <div className="ea-field"><span className="label">{tr("Групирај по")}</span>
             <Segmented label={tr("Групирај по")} value={filters.group_by} onChange={(v) => set({ group_by: v })} options={[{ value: "vehicle", label: tr("Возило") }, { value: "driver", label: tr("Возач") }]} />
           </div>
           <Field label={tr("Возило")} htmlFor="fe-vehicle"><RelatedSelect id="fe-vehicle" related={{ endpoint: `${API_BASE}/assets/vehicles/` }} value={filters.vehicle} placeholder={tr("Сите")} onChange={(v) => set({ vehicle: v })} /></Field>
           <Field label={tr("Возач")} htmlFor="fe-driver"><RelatedSelect id="fe-driver" related={{ endpoint: `${API_BASE}/fleet/drivers/` }} value={filters.driver} placeholder={tr("Сите")} onChange={(v) => set({ driver: v })} /></Field>
           <Field label={tr("Проект")} htmlFor="fe-project"><RelatedSelect id="fe-project" related={{ endpoint: `${API_BASE}/projects/projects/` }} value={filters.project} placeholder={tr("Сите")} onChange={(v) => set({ project: v })} /></Field>
-        </div>
-      </Panel>
+        </>} />
       {q.error ? <ErrorState error={q.error} onRetry={() => void q.refetch()} /> : null}
       {q.data ? (
         <Kpis>

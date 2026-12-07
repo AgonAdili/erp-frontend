@@ -1,8 +1,9 @@
+import { Link } from "react-router-dom";
 /** Procurement overview: the request → order → receipt → invoice lane, money committed and unpaid, monthly
  * ordered value, the largest suppliers, and the latest requests. */
 import { ColumnChart } from "@/charts";
 import { asRows, DataTable, HBars, Kpi, Kpis, StatusBand, useOverview, type Data } from "@/components/dashboard";
-import { Badge, LinkButton, Panel, statusTone } from "@/components/ui";
+import { Badge, LinkButton, Panel, statusTone, Section } from "@/components/ui";
 import { formatWhole, formatNumber, num } from "@/lib/format";
 
 import { listUrl, Overview, useChoiceLabels } from "./common";
@@ -37,23 +38,27 @@ export function ProcurementOverview() {
               <Kpi label={tr("Проблеми при прием")} value={formatNumber(num(d.receipts.partial) + num(d.receipts.quality_issues), 0)}
                 sub={tr("{0} делумни · {1} квалитет", d.receipts.partial, d.receipts.quality_issues)} tone={d.receipts.quality_issues ? "attention" : undefined} />
             </Kpis>
-            <div className="grid-2">
-              <Panel title={tr("Нарачано по месец")} sub={tr("Вредност со ДДВ на издадените нарачки")}>
-                <ColumnChart title={tr("Нарачано по месец")} data={trend.map((r) => ({ label: String(r.label), ordered: num(r.ordered) }))}
-                  series={[{ key: "ordered", name: tr("Нарачано") }]} />
+            <Section n={1} title={tr("Тек и состојба")}>
+              <div className="grid-2">
+                <Panel title={tr("Нарачано по месец")} sub={tr("Вредност со ДДВ на издадените нарачки")}>
+                  <ColumnChart title={tr("Нарачано по месец")} data={trend.map((r) => ({ label: String(r.label), ordered: num(r.ordered) }))}
+                    series={[{ key: "ordered", name: tr("Нарачано") }]} />
+                </Panel>
+                <Panel title={tr("Најголеми добавувачи")} sub={tr("Последни 12 месеци")}>
+                  <HBars rows={asRows(d.top_suppliers).map((s) => ({ key: String(s.supplier_id), label: String(s.supplier__legal_name), value: s.total,
+                    to: `/partners/partners/${s.supplier_id}` }))} empty={tr("Нема нарачки во последната година")} />
+                </Panel>
+              </div>
+            </Section>
+            <Section n={2} title={tr("Листи и детали")}>
+              <Panel title={tr("Последни барања")} flush actions={<Link to="/procurement/requests" className="panel-link">{tr("Сите барања")}</Link>}>
+                <DataTable rows={asRows(d.latest_requests)} columns={[
+                  { key: "request_number", label: tr("Барање"), to: (r) => `/procurement/requests/${r.id}`, render: (r) => String(r.request_number || `#${r.id}`) },
+                  { key: "status", label: tr("Статус"), render: (r) => <Badge tone={statusTone(String(r.status))}>{statusLabel(r.status)}</Badge> },
+                  { key: "is_emergency", label: tr("Итно"), render: (r) => (r.is_emergency ? <Badge tone="danger">{tr("итно")}</Badge> : null) },
+                  { key: "created_at", label: tr("Внесено"), kind: "datetime" }]} />
               </Panel>
-              <Panel title={tr("Најголеми добавувачи")} sub={tr("Последни 12 месеци")}>
-                <HBars rows={asRows(d.top_suppliers).map((s) => ({ key: String(s.supplier_id), label: String(s.supplier__legal_name), value: s.total,
-                  to: `/partners/partners/${s.supplier_id}` }))} empty={tr("Нема нарачки во последната година")} />
-              </Panel>
-            </div>
-            <Panel title={tr("Последни барања")} flush actions={<LinkButton to="/procurement/requests" size="sm">{tr("Сите барања")}</LinkButton>}>
-              <DataTable rows={asRows(d.latest_requests)} columns={[
-                { key: "request_number", label: tr("Барање"), to: (r) => `/procurement/requests/${r.id}`, render: (r) => String(r.request_number || `#${r.id}`) },
-                { key: "status", label: tr("Статус"), render: (r) => <Badge tone={statusTone(String(r.status))}>{statusLabel(r.status)}</Badge> },
-                { key: "is_emergency", label: tr("Итно"), render: (r) => (r.is_emergency ? <Badge tone="danger">{tr("итно")}</Badge> : null) },
-                { key: "created_at", label: tr("Внесено"), kind: "datetime" }]} />
-            </Panel>
+            </Section>
           </>
         );
       }}

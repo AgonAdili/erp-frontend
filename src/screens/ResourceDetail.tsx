@@ -1,9 +1,13 @@
-/** A record: where it is in its flow, what can be done next, its fields grouped, child records as tabs, an
- * activity timeline (history and comments together) and attachments. */
+/** A record: where it is in its flow, what can be done next (the one main action last, Уреди and ⋯ before it; delete
+ * is the last item of ⋯, after a divider), previous / next in the list it was opened from, its fields grouped, child
+ * records as tabs, an activity timeline (history and comments together) and attachments. `/:id/edit` opens the
+ * record with its edit dialog over it; closed, it returns to `from=` or the record. */
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ChevronRight, FileText, History as HistoryIcon, MessageSquare, Paperclip, Pencil, Printer, Send, Trash2, X } from "@/components/icons";
+import {
+  Check, ChevronLeft, ChevronRight, Copy, FileText, History as HistoryIcon, MessageSquare, Paperclip, Pencil, Printer, Send, Trash2, X,
+} from "@/components/icons";
 
 import { api, ApiError } from "@/api/client";
 import type { ActionMeta, FieldMeta, ResourceMeta, Row } from "@/api/types";
@@ -12,7 +16,7 @@ import { useSession } from "@/auth/session";
 import { DropZone, type StoredFileRef } from "@/components/inputs";
 import { RowsTable } from "@/components/rows";
 import {
-  Badge, Button, EmptyState, ErrorState, IconButton, Menu, PageHeader, Panel, Skeleton, SkeletonPanel, statusTone, Tabs,
+  Badge, Button, EmptyState, ErrorState, IconButton, LinkButton, Menu, PageHeader, Panel, Skeleton, SkeletonPanel, statusTone, Tabs,
   useConfirm, useToast, type MenuEntry,
 } from "@/components/ui";
 import { t } from "@/i18n/mk";
@@ -27,6 +31,7 @@ import { AvatarImage } from "@/forms/Avatar";
 import { FORM_BEHAVIOURS } from "@/forms";
 import { ResourceFormDialog } from "./ResourceForm";
 import { isStatusColumn } from "./ResourceList";
+import { safeFrom } from "./ResourceScreen";
 import { tr } from "@/i18n";
 
 const SKIP = new Set(["id", "_label", "version"]);
@@ -46,6 +51,10 @@ function FieldValue({ row, field }: { row: Row; field: FieldMeta }) {
   if (isStatusColumn(field.name) && text) return <Badge tone={statusTone(String(row[field.name]))}>{text}</Badge>;
   if (field.type === "boolean") return row[field.name] ? <span className="row-tight"><Check aria-hidden style={{ width: 16, color: "var(--ea-go)" }} />{t.yes}</span> : <span className="muted">{t.no}</span>;
   if (!text) return <span className="muted-cell">{t.none}</span>;
+  if (field.type === "fk" && field.related?.endpoint && row[field.name]) {
+    return <Link to={`${routeFor(field.related.endpoint)}/${String(row[field.name])}`}>{text}</Link>;
+  }
+  if (field.type === "decimal" && String(row[field.name]).startsWith("-")) return <span className="neg num">{text}</span>;
   if (field.type === "url") return <a href={text} target="_blank" rel="noreferrer">{text}</a>;
   if (field.type === "email") return <a href={`mailto:${text}`}>{text}</a>;
   return field.type === "text" ? <span className="pre">{text}</span> : <>{text}</>;
@@ -93,8 +102,49 @@ interface CommentEntry { id: number; author: string; body: string; created_at: s
 
 const ACTION_LABEL: Record<string, string> = {
   create: tr("креираше"), created: tr("креираше"), update: tr("измени"), updated: tr("измени"), delete: tr("избриша"), deleted: tr("избриша"),
-  transition: tr("ја смени состојбата"), status: tr("ја смени состојбата"),
+  transition: tr("ја смени состојбата"), status: tr("ја смени состојбата"), status_change: tr("ја смени состојбата"),
+  submit: tr("поднесе"), submitted: tr("поднесе"), approved: tr("одобри"), rejected: tr("одби"), returned: tr("врати"), cancelled: tr("откажа"),
+  sent: tr("испрати"), converted: tr("конвертира"), archived: tr("архивира"), imported: tr("увезе"), duplicated: tr("дуплира"), closed: tr("затвори"),
+  noted: tr("забележа"), block: tr("блокира"), blacklist: tr("стави на црна листа"), deactivate: tr("деактивира"), activate: tr("активира"),
+  selected: tr("избра"), evaluated: tr("оцени"), bank_verify: tr("ја потврди банкарската сметка"), gate_grace: tr("користеше преоден период"),
 };
+/** Workflow codes (APPROVAL_APPROVED, RFQ_SENT …) read word by word; an unknown code reads neutrally, never raw. */
+const ACTION_WORDS: Record<string, string> = {
+  approval: tr("одобрување"), approved: tr("одобрено"), rejected: tr("одбиено"), returned: tr("вратено"), changes: tr("измени"), requested: tr("побарано"),
+  finance: tr("финансии"), final: tr("конечно"), pm: tr("раководител"), rfq: tr("барање за понуди"), po: tr("нарачка"), issued: tr("издадена"),
+  sent: tr("испратено"), created: tr("креирано"), offer: tr("понуда"), offers: tr("понуди"), received: tr("примено"), invoice: tr("фактура"),
+  receipt: tr("приемница"), corrected: tr("корегирано"), stock: tr("залиха"), checked: tr("проверена"), supplier: tr("добавувач"),
+  confirmed: tr("потврдено"), quality: tr("квалитет"), issue: tr("проблем"), duplicate: tr("дупликат"), override: tr("потврден"), to: tr("до"),
+};
+function actionText(action: string | undefined): string {
+  const code = (action ?? "").toLowerCase();
+  if (!code) return tr("направи промена");
+  if (ACTION_LABEL[code]) return ACTION_LABEL[code];
+  const words = code.split("_").map((w) => ACTION_WORDS[w]);
+  return words.every(Boolean) ? tr("евидентираше: {0}", words.join(" ")) : tr("направи промена");
+}
+
+/** Audit changes as [field, [from, to]] pairs, only the record's own labelled fields (a related list or an internal
+ * key would read as a raw English code). Workflow logs wrap them as {old, new, entity_name}: the record's own fields
+ * are diffed; a child record's event (an approval, a bank account) is told by the action line alone. */
+function changeEntries(meta: ResourceMeta, changes: Record<string, unknown> | null | undefined): [string, unknown][] {
+  return rawChangeEntries(meta, changes).filter(([k]) => meta.fields.some((f) => f.name === k));
+}
+
+function rawChangeEntries(meta: ResourceMeta, changes: Record<string, unknown> | null | undefined): [string, unknown][] {
+  if (!changes) return [];
+  const { old: before, new: after, entity_name: entityName } = changes as { old?: unknown; new?: unknown; entity_name?: unknown };
+  if ((before !== undefined || after !== undefined) && (typeof before === "object" || typeof after === "object")) {
+    const own = !entityName || String(entityName).toLowerCase() === meta.model.split(".").pop();
+    if (!own) return [];
+    const o = (before ?? {}) as Record<string, unknown>;
+    const n = (after ?? {}) as Record<string, unknown>;
+    return [...new Set([...Object.keys(o), ...Object.keys(n)])]
+      .filter((k) => !/(^id$|_id$|_at$|_by$)/.test(k) && JSON.stringify(o[k]) !== JSON.stringify(n[k]))
+      .map((k) => [k, [o[k], n[k]]]);
+  }
+  return Object.entries(changes).filter(([k]) => !k.startsWith("entity_"));
+}
 
 function changeText(meta: ResourceMeta, name: string, v: unknown): string {
   if (v === null || v === undefined || v === "") return "—";
@@ -105,9 +155,18 @@ function changeText(meta: ResourceMeta, name: string, v: unknown): string {
   if (f?.type === "datetime") return formatDateTime(v);
   if (f?.type === "decimal") return formatMoney(v);
   if (f?.type === "fk") return `#${v}`;
-  if (typeof v === "object") return JSON.stringify(v);
+  if (Array.isArray(v)) return v.length === 1 ? tr("1 ставка") : tr("{0} ставки", v.length);
+  if (typeof v === "object") {
+    const o = v as Record<string, unknown>;
+    const name = o.label ?? o.name ?? o.title ?? o.number;
+    return name != null ? String(name) : tr("изменето");
+  }
   const s = String(v);
   return s.length > 140 ? `${s.slice(0, 140)}…` : s;
+}
+
+function When({ at }: { at: string }) {
+  return <time dateTime={at} title={formatDateTime(at)}>{formatRelative(at)}</time>;
 }
 
 function Activity({ meta, row }: { meta: ResourceMeta; row: Row }) {
@@ -127,6 +186,7 @@ function Activity({ meta, row }: { meta: ResourceMeta; row: Row }) {
     try {
       await api.post(commentsPath, { body: body.trim() });
       setBody("");
+      toast(tr("Коментарот е објавен."), "success");
       void qc.invalidateQueries({ queryKey: ["comments", commentsPath] });
     } catch (err) {
       toast(err instanceof ApiError ? err.message : String(err), "danger");
@@ -153,22 +213,22 @@ function Activity({ meta, row }: { meta: ResourceMeta; row: Row }) {
       </div>
       {history.isLoading || comments.isLoading ? <Skeleton height={80} /> : !items.length ? <EmptyState compact icon={HistoryIcon} title={tr("Сè уште нема активност")} /> : (
         <ol className="timeline">
-          {items.map((it, i) => it.kind === "comment" ? (
+          {items.slice(0, 40).map((it, i) => it.kind === "comment" ? (
             <li key={`c${it.c.id}`}>
               <span className="t-icon comment"><MessageSquare aria-hidden /></span>
-              <div className="t-head"><strong>{it.c.author}</strong>{" "}{tr("коментираше ·")}{" "}<time dateTime={it.at} title={formatDateTime(it.at)}>{formatRelative(it.at)}</time></div>
+              <div className="t-head"><strong>{it.c.author}</strong>{" "}{tr("коментираше ·")}{" "}<When at={it.at} /></div>
               <div className="t-body t-comment">{it.c.body}</div>
             </li>
           ) : (
             <li key={`h${i}`}>
               <span className="t-icon"><HistoryIcon aria-hidden /></span>
               <div className="t-head">
-                <strong>{it.h.actor || tr("Систем")}</strong> {ACTION_LABEL[it.h.action?.toLowerCase()] ?? it.h.action} · <time dateTime={it.at} title={formatDateTime(it.at)}>{formatRelative(it.at)}</time>
+                <strong>{it.h.actor || tr("Систем")}</strong> {actionText(it.h.action)} · <When at={it.at} />
               </div>
               {it.h.note ? <div className="t-body small">{it.h.note}</div> : null}
-              {Object.keys(it.h.changes ?? {}).length && !/^create/i.test(it.h.action) ? (
+              {changeEntries(meta, it.h.changes).length && !/^create/i.test(it.h.action) ? (
                 <ul className="change-list">
-                  {Object.entries(it.h.changes).slice(0, 12).map(([k, v]) => {
+                  {changeEntries(meta, it.h.changes).slice(0, 12).map(([k, v]) => {
                     const [from, to] = Array.isArray(v) && v.length === 2 ? v : [undefined, v];
                     return (
                       <li key={k}><span className="muted">{labelOf(k)}:</span>{" "}
@@ -253,7 +313,7 @@ function Attachments({ meta, row, canEdit }: { meta: ResourceMeta; row: Row; can
                     </span>
                     {a.description ? <div className="small muted">{a.description}</div> : null}
                   </td>
-                  <td className="small muted nowrap">{formatRelative(a.created_at)}{a.uploaded_by ? ` · ${a.uploaded_by}` : ""}</td>
+                  <td className="small muted nowrap"><When at={a.created_at} />{a.uploaded_by ? ` · ${a.uploaded_by}` : ""}</td>
                   {canEdit ? <td className="right" style={{ width: 44 }}><IconButton label={`${t.remove}: ${a.file?.name ?? ""}`} icon={Trash2} size="sm" onClick={() => void remove(a)} /></td> : null}
                 </tr>
               ))}
@@ -321,15 +381,41 @@ function SideFacts({ meta, row }: { meta: ResourceMeta; row: Row }) {
   );
 }
 
+// ── the record's previous / next in its list ─────────────────────────────────
+
+/** The list it was opened from leaves its ids in sessionStorage (ResourceList); without them, nothing shows. */
+function Toolkit({ meta, id }: { meta: ResourceMeta; id: number }) {
+  const route = routeFor(meta.endpoint);
+  const ctx = useMemo(() => {
+    try { return JSON.parse(window.sessionStorage.getItem(`eacore.list.${meta.key}`) ?? "null") as { ids: number[]; title: string; search: string } | null; }
+    catch { return null; }
+  }, [meta.key]);
+  const i = ctx?.ids.indexOf(id) ?? -1;
+  if (!ctx || i < 0) return null;
+  const prev = ctx.ids[i - 1], next = ctx.ids[i + 1];
+  return (
+    <nav className="record-toolkit" aria-label={tr("Записи во листата")}>
+      {prev ? <LinkButton size="sm" variant="ghost" icon={ChevronLeft} to={`${route}/${prev}`}>{t.previous}</LinkButton> : <Button size="sm" variant="ghost" icon={ChevronLeft} disabled>{t.previous}</Button>}
+      <span className="num">{i + 1} {t.of} {ctx.ids.length} {t.inList} <Link to={`${route}${ctx.search}`}>„{ctx.title}“</Link></span>
+      {next ? <LinkButton size="sm" variant="ghost" to={`${route}/${next}`}>{t.next}<ChevronRight aria-hidden /></LinkButton> : <Button size="sm" variant="ghost" disabled>{t.next}<ChevronRight aria-hidden /></Button>}
+    </nav>
+  );
+}
+
 // ── the screen ───────────────────────────────────────────────────────────────
 
 type TabKey = string;
 
-export function ResourceDetail({ meta, id, variant = "page" }: { meta: ResourceMeta; id: string; variant?: "page" | "drawer" }) {
+export function ResourceDetail({ meta, id, variant = "page", edit = false }: {
+  meta: ResourceMeta; id: string; variant?: "page" | "drawer";
+  /** Opened at `/:id/edit`: the edit dialog starts open, and closing it leaves the route. */
+  edit?: boolean;
+}) {
   const record = useRecord(meta.endpoint, id);
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(edit);
   const [tab, setTab] = useState<TabKey>("details");
   const navigate = useNavigate();
+  const [search] = useSearchParams();
   const toast = useToast();
   const remove = useDelete(meta.endpoint);
   const invalidate = useInvalidateResource(meta.endpoint);
@@ -340,7 +426,7 @@ export function ResourceDetail({ meta, id, variant = "page" }: { meta: ResourceM
   const route = routeFor(meta.endpoint);
   const title = row ? String(row._label ?? `#${row.id}`) : "";
   const page = variant === "page";
-  useDocumentTitle(page ? (title || meta.title_singular) : undefined, page ? title : undefined);
+  useDocumentTitle(page ? (title ? `${title} — ${meta.title}` : meta.title_singular) : undefined);
 
   useEffect(() => {
     if (row && page) pushRecent({ route: `${route}/${row.id}`, title, kind: meta.title_singular || meta.title });
@@ -378,11 +464,14 @@ export function ResourceDetail({ meta, id, variant = "page" }: { meta: ResourceM
   const panelsFirst = PANELS_FIRST.has(meta.key);
 
   const onDelete = async () => {
-    const ok = await confirm({ title: `${t.delete}: ${title}`, text: t.confirmDelete, confirmLabel: t.deleteRecord, danger: true });
+    const ok = await confirm({
+      title: tr("Да се избрише „{0}“?", title), text: t.confirmDelete,
+      confirmLabel: `${t.delete} ${(meta.title_singular || tr("запис")).toLowerCase()}`, danger: true,
+    });
     if (!ok) return;
     try {
       await remove.mutateAsync({ id: row.id, version: row.version });
-      toast(`${title}: ${t.deleted.toLowerCase()}`, "success");
+      toast(tr("Записот е избришан."), "success", { description: title });
       navigate(route);
     } catch (err) {
       toast(err instanceof ApiError ? err.message : String(err), "danger");
@@ -393,25 +482,27 @@ export function ResourceDetail({ meta, id, variant = "page" }: { meta: ResourceM
     ...others.map((a) => ({ label: a.label, danger: a.danger, onSelect: () => document.getElementById(`dact-${a.name}`)?.click() })),
     ...reports.map((a) => ({ label: a.label, icon: actionKind(a) === "download" ? Printer : FileText, separatorBefore: false,
       onSelect: () => document.getElementById(`dact-${a.name}`)?.click() })),
-    ...(meta.permissions.delete ? [{ label: t.deleteRecord, icon: Trash2, danger: true, separatorBefore: others.length + reports.length > 0, onSelect: () => void onDelete() }] : []),
+    ...(meta.permissions.add && page ? [{ label: t.duplicate, icon: Copy, to: `${route}/new?copy=${row.id}` }] : []),
+    ...(meta.permissions.delete ? [{ label: t.deleteRecord, icon: Trash2, danger: true, separatorBefore: true, onSelect: () => void onDelete() }] : []),
   ];
 
   const actionBar = (
     <>
-      {primary ? <ActionButton meta={meta} action={primary} row={row} onDone={invalidate} size="md" variant="primary" /> : null}
       {meta.permissions.edit ? <Button icon={Pencil} onClick={() => setEditing(true)}>{t.edit}</Button> : null}
       <Menu label={t.moreActions} items={menuItems} />
+      {primary ? <ActionButton meta={meta} action={primary} row={row} onDone={invalidate} size="md" variant="primary" /> : null}
       <div style={{ display: "none" }}>
         {[...others, ...reports].map((a) => <ActionButton key={a.name} meta={meta} action={a} row={row} onDone={invalidate} domId={`dact-${a.name}`} />)}
       </div>
     </>
   );
 
-  // edited in a dialog over the record, as every form is
+  // edited in a dialog over the record, as every form is; opened at `/:id/edit`, closing it leaves for `from` or the record
+  const leaveEdit = () => { if (edit) navigate(safeFrom(search.get("from")) ?? `${route}/${row.id}`, { replace: true }); };
   const editForm = editing ? (
     <ResourceFormDialog meta={meta} row={row} title={`${t.edit}: ${title}`}
-      onClose={() => { setEditing(false); void record.refetch(); }}
-      onSaved={() => { setEditing(false); invalidate(); }} />
+      onClose={() => { setEditing(false); void record.refetch(); leaveEdit(); }}
+      onSaved={() => { setEditing(false); invalidate(); leaveEdit(); }} />
   ) : null;
 
   if (variant === "drawer") {
@@ -447,6 +538,7 @@ export function ResourceDetail({ meta, id, variant = "page" }: { meta: ResourceM
       >
         {sField ? <div style={{ marginTop: 10 }}><Stepper field={sField} value={sValue} /></div> : null}
       </PageHeader>
+      <Toolkit meta={meta} id={row.id} />
       {editForm}
       <Tabs<TabKey> value={tab} onChange={setTab} tabs={tabs} label={title} />
       {tab === "details" ? (

@@ -9,6 +9,7 @@ import {
   useId,
   useState,
   type ButtonHTMLAttributes,
+  type CSSProperties,
   type ReactNode,
 } from "react";
 import { Link } from "react-router-dom";
@@ -20,10 +21,18 @@ import {
 } from "@/components/icons";
 
 import { ApiError } from "@/api/client";
+import { tr } from "@/i18n";
 import { t } from "@/i18n/mk";
+
+/** A custom property for CSS to read: the only thing an inline style may set (branding_rules/01 §1.3). */
+export function cssVars(vars: Record<string, string | number>): CSSProperties {
+  return vars as CSSProperties;
+}
 
 // ── buttons ───────────────────────────────────────────────────────────────────
 
+/** primary = the one main action; default = secondary (outline); ghost = rows and toolbars;
+ * danger-solid = only the confirm button of the confirm dialog. "danger" is kept as a secondary button. */
 export type Variant = "default" | "primary" | "danger" | "ghost" | "danger-solid";
 
 export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
@@ -49,13 +58,14 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
   return (
     <button ref={ref} type={type} className={buttonClass(variant, size, className)} disabled={busy || rest.disabled}
       aria-busy={busy || undefined} {...rest}>
-      {busy ? <span className="spinner" aria-hidden /> : Icon ? <Icon aria-hidden /> : null}
+      {Icon ? <Icon aria-hidden /> : null}
       {children}
+      {busy ? <span className="spinner" aria-hidden /> : null}
     </button>
   );
 });
 
-/** A square icon-only button with an accessible name and a tooltip. */
+/** An icon-only button: round, with an accessible name and a matching tooltip. */
 export const IconButton = forwardRef<HTMLButtonElement, ButtonProps & { label: string; tip?: boolean }>(function IconButton(
   { label, icon: Icon, variant = "ghost", size, className, tip = true, children, ...rest }, ref,
 ) {
@@ -79,7 +89,7 @@ export function LinkButton({ to, children, variant = "default", size, icon: Icon
   );
 }
 
-// ── loading ───────────────────────────────────────────────────────────────────
+// ── loading: a skeleton of the real layout, a solid pulse ────────────────────
 
 export function Spinner({ label = t.loading }: { label?: string }) {
   return (
@@ -98,7 +108,7 @@ export function SkeletonRows({ rows = 6, cols = 5 }: { rows?: number; cols?: num
     <div role="status" aria-label={t.loading} style={{ padding: "8px 16px 16px" }}>
       {Array.from({ length: rows }, (_, r) => (
         <div key={r} style={{ display: "grid", gridTemplateColumns: `repeat(${cols}, 1fr)`, gap: 20, padding: "12px 0", borderBottom: "1px solid var(--ea-line)" }}>
-          {Array.from({ length: cols }, (_, c) => <Skeleton key={c} width={`${55 + ((r * 7 + c * 13) % 40)} %`} />)}
+          {Array.from({ length: cols }, (_, c) => <Skeleton key={c} width={`${55 + ((r * 7 + c * 13) % 40)}%`} />)}
         </div>
       ))}
     </div>
@@ -121,6 +131,7 @@ export function Field({
 }: {
   label: ReactNode; required?: boolean; help?: ReactNode; error?: string; children: ReactNode; htmlFor?: string; className?: string;
 }) {
+  const describedBy = htmlFor ? `${htmlFor}-desc` : undefined;
   return (
     <div className={`ea-field${error ? " is-invalid" : ""}${className ? ` ${className}` : ""}`}>
       <label className="form-label" htmlFor={htmlFor}>
@@ -128,7 +139,7 @@ export function Field({
         {required ? <span className="ea-req" aria-hidden> *</span> : null}
       </label>
       {children}
-      {error ? <span className="ea-field-err" role="alert">{error}</span> : help ? <span className="ea-meta">{help}</span> : null}
+      {error ? <span className="ea-field-err" role="alert" id={describedBy}>{error}</span> : help ? <span className="ea-meta" id={describedBy}>{help}</span> : null}
     </div>
   );
 }
@@ -146,6 +157,7 @@ export function Switch({ checked, onChange, label, id, disabled }: {
   );
 }
 
+/** A grey track with an ink pill on the chosen item (period pickers, in-page views). */
 export function Segmented<T extends string>({ value, onChange, options, label }: {
   value: T; onChange: (v: T) => void; options: { value: T; label: ReactNode }[]; label: string;
 }) {
@@ -158,16 +170,26 @@ export function Segmented<T extends string>({ value, onChange, options, label }:
   );
 }
 
-// ── badges ────────────────────────────────────────────────────────────────────
+// ── status: one mapping from code to tone, a round dot + text ─────────────────
+
+export type Tone = "go" | "info" | "caution" | "stop" | "neutral";
 
 /** The app's tone names → CORE status (Google convention: go / info / caution / stop / neutral). */
-const TONES: Record<string, string> = {
-  success: "go", warning: "caution", danger: "stop", info: "info", accent: "info", neutral: "neutral", secondary: "neutral",
-  go: "go", caution: "caution", stop: "stop",
+const TONES: Record<string, Tone> = {
+  success: "go", good: "go", warning: "caution", attention: "caution", danger: "stop", alarm: "stop", info: "info",
+  accent: "info", neutral: "neutral", secondary: "neutral", go: "go", caution: "caution", stop: "stop",
 };
 
-export function toneOf(tone?: string): string {
+export function toneOf(tone?: string): Tone {
   return TONES[tone ?? ""] ?? "neutral";
+}
+
+/** main's name for toneOf. */
+export const toTone = toneOf;
+
+/** A status: a round dot and its words. */
+export function Status({ tone, children }: { tone?: string; children: ReactNode }) {
+  return <span className="ea-st"><span className={`ea-dot is-${toneOf(tone)}`} aria-hidden />{children}</span>;
 }
 
 /** Status = round dot + text, never colour alone (CORE 13 §3). `plain` = dot + text in a row; otherwise the outlined chip. */
@@ -177,17 +199,19 @@ export function Badge({ children, tone, plain }: { children: ReactNode; tone?: s
   return <span className={`ea-chip is-${s}`}>{children}</span>;
 }
 
-const STATUS_TONE: [RegExp, string][] = [
-  [/(REJECT|CANCEL|VOID|DISPUTE|BLOCK|FAILED|INFECTED|OVERDUE|EXPIRED|QUALITY|LOST|TERMINATED|SUSPEND)/, "danger"],
-  [/(PENDING|REVIEW|SUBMITTED|PARTIAL|HOLD|WAIT|RETURNED|NEEDS|REQUIRED|CLARIF|TO_CHECK|AWAIT)/, "warning"],
-  [/(PAID|APPROVED|POSTED|ACTIVE|COMPLETED|CLOSED|FINALIZED|ACCEPTED|VERIFIED|DONE|ISSUED|SIGNED|RECEIVED|MATCHED|FULLY|READY|SENT|PRESENT|VALID|OPEN)/, "success"],
-  [/(DRAFT|NEW|PLANNED|INACTIVE|ARCHIV)/, ""],
+const STATUS_TONE: [RegExp, Tone][] = [
+  [/(UNPAID|CANCEL|VOID|DRAFT|INACTIVE|ARCHIV|NOT_STARTED|PASSIVE|WITHDRAWN)/, "neutral"],
+  [/(REJECT|OVERDUE|BLOCK|FAILED|FAIL|DISPUTE|EXPIRED|LOST|TERMINATED|SUSPEND|INFECTED|QUALITY_ISSUE|BLACKLIST|ERROR|LATE)/, "stop"],
+  [/(PENDING|WAIT|AWAIT|PARTIAL|HOLD|RETURNED|NEEDS|REQUIRED|CLARIF|TO_CHECK|DUE_SOON|REVIEW|DUE)/, "caution"],
+  [/(SUBMITTED|IN_PROGRESS|PROGRESS|OPEN|SENT|PLANNED|ISSUED|NEW|SCHEDULED|ASSIGNED)/, "info"],
+  [/(APPROVED|PAID|POSTED|COMPLETED|CLOSED|DONE|ACCEPTED|VERIFIED|SIGNED|RECEIVED|MATCHED|FULLY|READY|ACTIVE|PRESENT|VALID|FINALIZED|CONVERTED|COLLECTED|CONFIRMED)/, "go"],
 ];
 
-export function statusTone(value: string): string {
+/** The tone of a status code (branding_rules/07 §2): the same status looks the same in every module. */
+export function statusTone(value: string): Tone {
   const v = value.toUpperCase();
   for (const [re, tone] of STATUS_TONE) if (re.test(v)) return tone;
-  return "info";
+  return "neutral";
 }
 
 export function StatusPill({ value, label }: { value: unknown; label?: ReactNode }) {
@@ -196,13 +220,13 @@ export function StatusPill({ value, label }: { value: unknown; label?: ReactNode
   return <Badge tone={statusTone(raw)}>{label ?? raw}</Badge>;
 }
 
-// ── alerts ────────────────────────────────────────────────────────────────────
+// ── alerts: a solid status fill for a state that blocks work ─────────────────
 
-const ALERT_ICON: Record<string, LucideIcon> = { info: Info, danger: XCircle, warning: AlertTriangle, success: CheckCircle2 };
-const ALERT_TONE: Record<string, string> = { info: "info", danger: "stop", warning: "caution", success: "go" };
+const ALERT_ICON: Record<string, LucideIcon> = { info: Info, danger: XCircle, warning: AlertTriangle, success: CheckCircle2, neutral: Info };
+const ALERT_TONE: Record<string, string> = { info: "info", danger: "stop", warning: "caution", success: "go", neutral: "neutral" };
 
 export function Alert({ tone = "info", title, children, action }: {
-  tone?: "info" | "danger" | "warning" | "success"; title?: ReactNode; children?: ReactNode; action?: ReactNode;
+  tone?: "info" | "danger" | "warning" | "success" | "neutral"; title?: ReactNode; children?: ReactNode; action?: ReactNode;
 }) {
   const Icon = ALERT_ICON[tone];
   return (
@@ -219,13 +243,15 @@ export function Alert({ tone = "info", title, children, action }: {
 
 // ── empty and error states ────────────────────────────────────────────────────
 
-export function EmptyState({ children, title, icon: Icon = Inbox, action, compact }: {
-  children?: ReactNode; title?: ReactNode; icon?: LucideIcon; action?: ReactNode; compact?: boolean;
+/** `heading`: the state is the whole page, so its title is the page's one h1. */
+export function EmptyState({ children, title, icon: Icon = Inbox, action, compact, heading }: {
+  children?: ReactNode; title?: ReactNode; icon?: LucideIcon; action?: ReactNode; compact?: boolean; heading?: boolean;
 }) {
+  const Title = heading ? "h1" : "p";
   return (
     <div className={`ea-empty${compact ? " is-compact" : ""}`}>
       <Icon aria-hidden />
-      <p className="ea-empty-t">{title ?? t.noResults}</p>
+      <Title className="ea-empty-t">{title ?? t.noResults}</Title>
       {children ? <p className="ea-meta">{children}</p> : null}
       {action ? <div>{action}</div> : null}
     </div>
@@ -233,15 +259,16 @@ export function EmptyState({ children, title, icon: Icon = Inbox, action, compac
 }
 
 export function errorText(error: unknown): string {
-  if (error instanceof ApiError || error instanceof Error) return error.message;
-  return String(error ?? "");
+  if (error instanceof ApiError) return error.message;
+  // a script error's own text is English and technical (branding_rules/07 §2: errors say what happened and what to do)
+  return tr("Настана неочекувана грешка. Обидете се повторно; ако грешката се повтори, известете го администраторот.");
 }
 
-export function ErrorState({ error, onRetry, compact }: { error: unknown; onRetry?: () => void; compact?: boolean }) {
+export function ErrorState({ error, onRetry, compact, heading }: { error: unknown; onRetry?: () => void; compact?: boolean; heading?: boolean }) {
   const status = error instanceof ApiError ? error.status : 0;
   const title = status === 403 ? t.forbiddenTitle : status === 404 ? t.notFoundTitle : t.loadFailed;
   return (
-    <EmptyState icon={status === 403 ? XCircle : AlertTriangle} title={title} compact={compact}
+    <EmptyState icon={status === 403 ? XCircle : AlertTriangle} title={title} compact={compact} heading={heading}
       action={onRetry && status !== 403 && status !== 404 ? <Button size="sm" icon={RefreshCw} onClick={onRetry}>{t.retry}</Button> : undefined}>
       {errorText(error)}
     </EmptyState>
@@ -262,25 +289,47 @@ export function QueryState<T>({ q, children, skeleton }: {
 
 // ── page structure ────────────────────────────────────────────────────────────
 
-export function PageHeader({ title, subtitle, back, status, actions, children, media }: {
+/** The page head: an optional ancestor link (or eyebrow), the page's only h1, a sub-line, the actions on the right. */
+export function PageHeader({ title, subtitle, back, status, actions, controls, children, media, eyebrow, display }: {
   title: ReactNode; subtitle?: ReactNode; back?: { to: string; label: string }; status?: ReactNode;
-  actions?: ReactNode; children?: ReactNode;
+  actions?: ReactNode; children?: ReactNode; eyebrow?: ReactNode;
   /** Shown before the title block, as tall as it (a person's photo). */
   media?: ReactNode;
+  /** Filters and the period picker: a row under the title, never among the actions (branding_rules/03, page head). */
+  controls?: ReactNode;
+  /** The board greeting (40px, one per page). */
+  display?: boolean;
 }) {
   return (
-    <header className="ea-page-head">
+    <header className={`ea-page-head${display ? " is-greeting" : ""}`}>
       {media ? <div className="ea-page-media">{media}</div> : null}
       <div className="ea-page-text">
-        {back ? <Link to={back.to} className="ea-page-parent"><ChevronLeft aria-hidden />{back.label}</Link> : null}
+        {back ? <Link to={back.to} className="ea-page-parent"><ChevronLeft aria-hidden />{back.label}</Link>
+          : eyebrow ? <span className="ea-eyebrow">{eyebrow}</span> : null}
         <h1 className="ea-page-title">{title}{status}</h1>
         {subtitle ? <div className="ea-page-sub">{subtitle}</div> : null}
         {children}
       </div>
       {actions ? <div className="ea-page-acts">{actions}</div> : null}
+      {controls ? <div className="ea-page-controls">{controls}</div> : null}
     </header>
   );
 }
+
+/** A numbered section: mono "01", a title, a 2px ink rule (branding_rules/04). */
+export function Section({ n, title, actions, children }: { n: number; title: ReactNode; actions?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="ea-section" aria-label={typeof title === "string" ? title : undefined}>
+      <div className="ea-section-row">
+        <h2 className="ea-section-h" data-n={String(n).padStart(2, "0")}>{title}</h2>
+        {actions}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/** A panel (card): hairline sheet; head with title, meta and a link; body; quiet footer. */
 
 export function Panel({ title, sub, actions, children, flush, foot, className, id }: {
   title?: ReactNode; sub?: ReactNode; actions?: ReactNode; children: ReactNode; flush?: boolean; foot?: ReactNode;
@@ -307,14 +356,15 @@ export function Panel({ title, sub, actions, children, flush, foot, className, i
 
 // ── dialog & drawer ───────────────────────────────────────────────────────────
 
-export function Modal({ title, description, onClose, children, footer, size }: {
-  title: ReactNode; description?: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode; size?: "sm" | "lg";
+export function Modal({ title, description, onClose, children, footer, size, eyebrow, className }: {
+  title: ReactNode; description?: ReactNode; onClose: () => void; children?: ReactNode; footer?: ReactNode;
+  size?: "sm" | "lg"; eyebrow?: ReactNode; className?: string;
 }) {
   return (
     <Dialog.Root open onOpenChange={(open) => { if (!open) onClose(); }}>
       <Dialog.Portal>
         <Dialog.Overlay className="overlay" />
-        <Dialog.Content className={`dialog${size ? ` ${size}` : ""}`} aria-describedby={description ? undefined : undefined}
+        <Dialog.Content className={`dialog${size ? ` ${size}` : ""}${className ? ` ${className}` : ""}`} aria-describedby={description ? undefined : undefined}
           onOpenAutoFocus={(e) => {
             // focus the first field, not the close button
             const first = (e.currentTarget as HTMLElement | null)?.querySelector<HTMLElement>(".dialog-body input, .dialog-body select, .dialog-body textarea");
@@ -322,12 +372,13 @@ export function Modal({ title, description, onClose, children, footer, size }: {
           }}>
           <div className="dialog-head">
             <div style={{ flex: 1, minWidth: 0 }}>
+              {eyebrow ? <span className="ea-eyebrow">{eyebrow}</span> : null}
               <Dialog.Title asChild><h2>{title}</h2></Dialog.Title>
               {description ? <Dialog.Description className="desc">{description}</Dialog.Description> : <Dialog.Description className="sr-only">{title}</Dialog.Description>}
             </div>
             <Dialog.Close asChild><IconButton label={t.close} icon={X} size="sm" tip={false} /></Dialog.Close>
           </div>
-          <div className="dialog-body">{children}</div>
+          {children ? <div className="dialog-body">{children}</div> : null}
           {footer ? <div className="dialog-foot">{footer}</div> : null}
         </Dialog.Content>
       </Dialog.Portal>
@@ -425,10 +476,11 @@ export function Popover({ trigger, children, align = "start", open, onOpenChange
   );
 }
 
+/** After 400ms on hover, at once on keyboard focus (branding_rules/06 §2). */
 export function Tooltip({ content, children, side = "bottom" }: { content: ReactNode; children: ReactNode; side?: "top" | "bottom" | "right" | "left" }) {
   // its own provider, so a tooltip also works outside the app shell (isolated screens, tests)
   return (
-    <RxTooltip.Provider delayDuration={350}>
+    <RxTooltip.Provider delayDuration={400} skipDelayDuration={300}>
       <RxTooltip.Root>
         <RxTooltip.Trigger asChild>{children}</RxTooltip.Trigger>
         <RxTooltip.Portal>
@@ -460,16 +512,17 @@ export function Tabs<T extends string>({ tabs, value, onChange, label }: {
   );
 }
 
-// ── toasts ────────────────────────────────────────────────────────────────────
+// ── toasts: bottom right, at most 3, the solid status fill, past tense ───────
 
-type Tone = "default" | "danger" | "success";
-type ToastFn = (text: string, tone?: Tone, opts?: { action?: { label: string; onClick: () => void }; description?: string }) => void;
+type ToastTone = "default" | "danger" | "success";
+type ToastFn = (text: string, tone?: ToastTone, opts?: { action?: { label: string; onClick: () => void }; description?: string }) => void;
 
 const push: ToastFn = (text, tone = "default", opts) => {
-  const o = { description: opts?.description, action: opts?.action };
-  if (tone === "danger") sonner.error(text, { ...o, duration: 8000 });
+  const o = { description: opts?.description, action: opts?.action, duration: opts?.action ? 8000 : 5000 };
+  // an error stays until it is closed (branding_rules/03, toasts)
+  if (tone === "danger") sonner.error(text, { ...o, duration: Infinity });
   else if (tone === "success") sonner.success(text, o);
-  else sonner(text, o);
+  else sonner.info(text, o);
 };
 
 const ToastContext = createContext<ToastFn>(push);
@@ -478,7 +531,7 @@ export function ToastProvider({ children, theme = "system" }: { children: ReactN
   return (
     <ToastContext.Provider value={push}>
       {children}
-      <Toaster position="bottom-right" theme={theme} closeButton visibleToasts={3}
+      <Toaster position="bottom-right" theme={theme} closeButton visibleToasts={3} gap={8}
         toastOptions={{ unstyled: true, classNames: {
           toast: "ea-toast is-info", success: "is-go", error: "is-stop", warning: "is-caution", info: "is-info",
           title: "ea-toast-title", description: "ea-toast-desc", actionButton: "ea-toast-act", closeButton: "ea-toast-x", icon: "ea-toast-ic",
@@ -491,16 +544,19 @@ export function useToast() {
   return useContext(ToastContext);
 }
 
-// ── confirmation ──────────────────────────────────────────────────────────────
+// ── the confirm dialog ────────────────────────────────────────────────────────
 
 export interface ConfirmOptions {
+  /** The question with the object: "Да се избрише фактурата ФА-2026-0142?" */
   title?: string;
+  /** The consequence. */
   text: ReactNode;
+  /** The action with its object: "Избриши фактура". */
   confirmLabel?: string;
   danger?: boolean;
 }
 
-/** `await confirm({title, text, confirmLabel, danger})`; the button names the action ("Избриши запис"). */
+/** `await confirm({title, text, confirmLabel, danger})`; focus starts on Откажи. */
 export function useConfirm() {
   const [state, setState] = useState<(ConfirmOptions & { resolve: (ok: boolean) => void }) | null>(null);
   const confirm = useCallback(
@@ -512,8 +568,8 @@ export function useConfirm() {
   const dialog = state ? (
     <Modal size="sm" title={state.title ?? t.confirmTitle} onClose={() => close(false)}
       footer={<>
-        <Button onClick={() => close(false)}>{t.cancel}</Button>
-        <Button autoFocus variant={state.danger ? "danger-solid" : "primary"} onClick={() => close(true)}>
+        <Button autoFocus onClick={() => close(false)}>{t.cancel}</Button>
+        <Button variant={state.danger ? "danger-solid" : "primary"} onClick={() => close(true)}>
           {state.confirmLabel ?? t.confirm}
         </Button>
       </>}>

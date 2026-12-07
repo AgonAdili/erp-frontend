@@ -8,6 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { api, type Query } from "@/api/client";
 import { useEntity } from "@/app/prefs";
+import { STATUS_LABELS, t } from "@/i18n/mk";
 import { formatDate, formatDateTime, formatMoney, formatNumber, formatWhole, num } from "@/lib/format";
 
 import { Badge, EmptyState, statusTone } from "./ui";
@@ -111,10 +112,12 @@ export function Kpi({ label, value, unit, sub, delta, goodWhenUp = true, to, ton
   tone?: "attention" | "alarm" | "good";
 }) {
   const hasDelta = delta !== undefined && delta !== null && Number.isFinite(delta);
+  // a missing value reads "нема податоци" (branding_rules/03, figures strip)
+  const missing = value === null || value === undefined || value === "" || value === "–";
   const body = (
     <>
       <span className="ea-figure-l">{label}</span>
-      <span className="ea-figure-n">{value ?? "–"}{unit ? <span className="ea-figure-u"> {unit}</span> : null}</span>
+      <span className="ea-figure-n">{missing ? <span className="muted">{t.noData}</span> : value}{unit && !missing ? <span className="ea-figure-u"> {unit}</span> : null}</span>
       {hasDelta ? (
         <span className="ea-figure-foot">
           <span className={`ea-figure-chg ${delta === 0 ? "" : (delta! > 0) === goodWhenUp ? "is-good" : "is-bad"}`}>
@@ -122,7 +125,7 @@ export function Kpi({ label, value, unit, sub, delta, goodWhenUp = true, to, ton
           </span>
           {sub ? <span className="ea-figure-s">{sub}</span> : null}
         </span>
-      ) : sub ? <span className="ea-figure-s">{sub}</span> : null}
+      ) : sub ? <span className="ea-figure-s">{sub}</span> : to ? <span className="ea-figure-s">{t.openList}</span> : null}
     </>
   );
   const cls = `ea-figure${tone === "alarm" ? " is-stop" : tone === "good" ? " is-go" : tone === "attention" ? " is-caution" : ""}`;
@@ -241,12 +244,12 @@ function cell(row: Row, col: Column): ReactNode {
   const v = row[col.key];
   if (v === null || v === undefined || v === "") return <span className="muted-cell">{tr("нема податоци")}</span>;
   switch (col.kind) {
-    case "money": return formatMoney(v);
+    case "money": return <span className={num(v) < 0 ? "neg" : undefined}>{formatMoney(v)}</span>;
     case "number": return formatNumber(v);
     case "percent": return `${formatNumber(v, 1)} %`;
     case "date": return formatDate(v);
     case "datetime": return formatDateTime(v);
-    case "badge": return <Badge plain tone={statusTone(String(v))}>{String(v)}</Badge>;
+    case "badge": return <Badge plain tone={statusTone(String(v))}>{STATUS_LABELS[String(v)] ?? String(v)}</Badge>;
     default: return String(v);
   }
 }
@@ -256,11 +259,11 @@ const numeric = (c: Column) => c.kind === "money" || c.kind === "number" || c.ki
 export function DataTable({ rows, columns, empty, maxHeight, footer }: {
   rows: Row[]; columns: Column[]; empty?: ReactNode; maxHeight?: number; footer?: ReactNode;
 }) {
-  if (!rows.length) return <EmptyState compact title={empty ?? tr("Нема записи")} />;
+  if (!rows.length) return <EmptyState compact title={empty ?? t.noResults} />;
   return (
     <div className="table-responsive table-wrap" style={maxHeight ? { maxHeight } : undefined}>
       <table className="table ea-table">
-        <thead><tr>{columns.map((c) => <th key={c.key} className={numeric(c) ? "num ea-num" : undefined}>{c.label}</th>)}</tr></thead>
+        <thead><tr>{columns.map((c) => <th key={c.key} scope="col" className={numeric(c) ? "num ea-num" : undefined}>{c.label}{c.kind === "money" ? " (MKD)" : ""}</th>)}</tr></thead>
         <tbody>
           {rows.map((row, i) => (
             <tr key={String(row.id ?? i)}>

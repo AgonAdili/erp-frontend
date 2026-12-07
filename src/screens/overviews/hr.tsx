@@ -4,7 +4,7 @@ import { useState } from "react";
 
 import { ColumnChart } from "@/charts";
 import { HBars, Kpi, Kpis, ShareBar, StatusBand, useOverview } from "@/components/dashboard";
-import { Alert, LinkButton, Panel, Segmented, SkeletonPanel } from "@/components/ui";
+import { Alert, LinkButton, Panel, Segmented, SkeletonPanel, Section, Status, statusTone } from "@/components/ui";
 import { MONTHS } from "@/i18n/mk";
 import { formatWhole, formatDateTime, formatMoney, formatNumber, num } from "@/lib/format";
 
@@ -127,28 +127,32 @@ export function HrOverview() {
               </Panel>
             </div>
             {d.month.freshness?.stale ? <Alert tone="info">{tr("Месечните збирови се од")}{" "}{formatDateTime(d.month.freshness.refreshed_at)}{" "}{tr("и се освежуваат во позадина.")}</Alert> : null}
-            <div className="grid-2">
-              <Panel title={tr("Присуство овој месец")} sub={tr("Денови по вид, сите вработени")}>
-                <ShareBar parts={reasons.map(([k, v]) => ({ label: REASON_LABEL[k] ?? k, value: v, color: k === "PRESENT" ? "var(--ea-chart-1)" : undefined }))} />
-              </Panel>
-              <Panel title={tr("Отсуства овој месец")} sub={tr("Денови по причина")}>
-                <HBars unit="number" rows={absent.map(([k, v]) => ({ key: k, label: REASON_LABEL[k] ?? k, value: v, over: k === "UNANNOUNCED" }))} empty={tr("Нема отсуства")} />
-              </Panel>
-            </div>
-            <PeriodCharts />
-            <Panel title={tr("Плати овој месец")} flush actions={<LinkButton to="/hr/payroll" size="sm">{tr("Сите плати")}</LinkButton>}>
-              <div className="table-responsive table-wrap">
-                <table className="table ea-table">
-                  <thead><tr><th>{tr("Статус")}</th><th className="num">{tr("Вработени")}</th><th className="num">{tr("Вкупно")}</th></tr></thead>
-                  <tbody>
-                    {(["DRAFT", "APPROVED", "PAID"] as const).map((s) => (
-                      <tr key={s}><td>{s === "DRAFT" ? tr("Нацрт") : s === "APPROVED" ? tr("Одобрено") : tr("Исплатено")}</td>
-                        <td className="num">{formatNumber(pay(s).count, 0)}</td><td className="num">{formatMoney(pay(s).total)}</td></tr>
-                    ))}
-                  </tbody>
-                </table>
+            <Section n={1} title={tr("Тек и состојба")}>
+              <div className="grid-2">
+                <Panel title={tr("Присуство овој месец")} sub={tr("Денови по вид, сите вработени")}>
+                  <ShareBar parts={reasons.map(([k, v]) => ({ label: REASON_LABEL[k] ?? k, value: v, color: k === "PRESENT" ? "var(--ea-chart-1)" : undefined }))} />
+                </Panel>
+                <Panel title={tr("Отсуства овој месец")} sub={tr("Денови по причина")}>
+                  <HBars unit="number" rows={absent.map(([k, v]) => ({ key: k, label: REASON_LABEL[k] ?? k, value: v, over: k === "UNANNOUNCED" }))} empty={tr("Нема отсуства")} />
+                </Panel>
               </div>
-            </Panel>
+              <PeriodCharts />
+            </Section>
+            <Section n={2} title={tr("Листи и детали")}>
+              <Panel title={tr("Плати овој месец")} flush actions={<LinkButton to="/hr/payroll" size="sm">{tr("Сите плати")}</LinkButton>}>
+                <div className="table-responsive table-wrap">
+                  <table className="table ea-table">
+                    <thead><tr><th scope="col">{tr("Статус")}</th><th scope="col" className="num">{tr("Вработени")}</th><th scope="col" className="num">{tr("Вкупно (MKD)")}</th></tr></thead>
+                    <tbody>
+                      {(["DRAFT", "APPROVED", "PAID"] as const).map((s) => (
+                        <tr key={s}><td><Status tone={statusTone(s)}>{s === "DRAFT" ? tr("Нацрт") : s === "APPROVED" ? tr("Одобрено") : tr("Исплатено")}</Status></td>
+                          <td className="num">{formatNumber(pay(s).count, 0)}</td><td className="num">{formatMoney(pay(s).total)}</td></tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </Panel>
+            </Section>
           </>
         );
       }}

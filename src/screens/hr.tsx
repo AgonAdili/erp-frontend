@@ -7,11 +7,11 @@ import { ChevronLeft, ChevronRight, Clock, Save } from "@/components/icons";
 
 import { api, ApiError, API_BASE } from "@/api/client";
 import { HBars, Kpi, Kpis } from "@/components/dashboard";
-import { RelatedSelect } from "@/components/inputs";
-import { Alert, Button, EmptyState, ErrorState, Field, IconButton, PageHeader, Panel, SkeletonRows, useToast } from "@/components/ui";
+import { DateInput, MonthInput, RelatedSelect } from "@/components/inputs";
+import { Alert, Button, EmptyState, ErrorState, Field, IconButton, PageHeader, Panel, SkeletonRows, useConfirm, useToast } from "@/components/ui";
 import { MONTHS, t } from "@/i18n/mk";
 import { Page } from "@/layout/Page";
-import { addDays, formatDate, formatNumber, num, todayISO, weekdayName } from "@/lib/format";
+import { addDays, formatDate, formatMoney, formatNumber, num, todayISO, weekdayName } from "@/lib/format";
 import { tr } from "@/i18n";
 import { attendanceRow, type Schedule } from "@/forms/attendance";
 
@@ -60,6 +60,7 @@ export function AttendanceDay() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const toast = useToast();
+  const { confirm, dialog } = useConfirm();
   const q = useQuery({
     queryKey: ["attendance-day", date],
     queryFn: () => api.get<{ rows: DayRow[] }>("/hr/attendance/day/", { date }),
@@ -72,10 +73,12 @@ export function AttendanceDay() {
       : attendanceRow(r, { check_in: r.default_check_in || DEFAULT_IN, check_out: r.default_check_out || DEFAULT_OUT }, r))));
     setDirty(true);
   };
-  const go = (days: number) => {
-    if (dirty && !window.confirm(t.leaveText)) return;
-    setDate((d) => addDays(d, days));
+  const changeDate = async (next: string) => {
+    if (next === date) return;
+    if (dirty && !(await confirm({ title: t.leaveTitle, text: t.leaveText, confirmLabel: t.leave, danger: true }))) return;
+    setDate(next);
   };
+  const go = (days: number) => void changeDate(addDays(date, days));
 
   const save = async () => {
     setSaving(true);
@@ -105,13 +108,16 @@ export function AttendanceDay() {
 
   return (
     <Page title={tr("Присуство по ден")}>
+      {dialog}
       <PageHeader title={tr("Присуство по ден")} subtitle={`${weekday}, ${formatDate(date)}`}
-        actions={<>
-          <IconButton label={tr("Претходен ден")} icon={ChevronLeft} variant="default" onClick={() => go(-1)} />
-          <input type="date" className="form-control" aria-label={t.date} value={date} onChange={(e) => setDate(e.target.value)} style={{ width: 160 }} />
-          <IconButton label={tr("Следен ден")} icon={ChevronRight} variant="default" onClick={() => go(1)} />
-          <Button onClick={() => setDate(todayISO())}>{t.today}</Button>
-        </>} />
+        controls={<div className="ea-field"><span className="label">{t.date}</span>
+          <div className="row-tight">
+            <IconButton label={tr("Претходен ден")} icon={ChevronLeft} variant="default" onClick={() => go(-1)} />
+            <DateInput className="w-date" aria-label={t.date} value={date} onChange={(v) => { if (v) void changeDate(v); }} />
+            <IconButton label={tr("Следен ден")} icon={ChevronRight} variant="default" onClick={() => go(1)} />
+            <Button onClick={() => void changeDate(todayISO())}>{t.today}</Button>
+          </div>
+        </div>} />
       <Kpis>
         <Kpi label={tr("Присутни")} value={formatNumber(present, 0)} />
         <Kpi label={tr("Отсутни")} value={formatNumber(absent, 0)} tone={rows.some((r) => r.is_missing && r.missing_reason === "UNANNOUNCED") ? "alarm" : undefined} />
@@ -131,7 +137,7 @@ export function AttendanceDay() {
               </thead>
               <tbody>
                 {rows.map((r, i) => (
-                  <tr key={r.employee} style={r.from_leave ? { opacity: 0.6 } : undefined}>
+                  <tr key={r.employee} className={r.from_leave ? "on-leave" : undefined}>
                     <td className="sticky-col nowrap">{r.employee_name}{r.from_leave ? <div className="xs muted">{tr("на отсуство")}</div> : null}</td>
                     <td><input type="time" className="form-control sm" disabled={r.from_leave || r.is_missing} value={r.check_in?.slice(0, 5) ?? ""}
                       onChange={(e) => update(i, { check_in: e.target.value })} aria-label={tr("{0}: доаѓање", r.employee_name)} /></td>
@@ -155,7 +161,7 @@ export function AttendanceDay() {
                         </select>
                       ) : null}
                     </td>
-                    <td style={{ minWidth: 220 }}>
+                    <td className="min-field">
                       <RelatedSelect related={{ endpoint: `${API_BASE}/projects/projects/` }} value={r.project}
                         disabled={r.from_leave || r.is_missing} onChange={(v) => update(i, { project: v })} />
                     </td>
@@ -201,6 +207,8 @@ export function AttendanceMonth() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const toast = useToast();
+  const { confirm, dialog } = useConfirm();
+  const guard = async () => !dirty || confirm({ title: t.leaveTitle, text: t.leaveText, confirmLabel: t.leave, danger: true });
   const q = useQuery({
     queryKey: ["attendance-month", employee, year, month],
     queryFn: () => api.get<{ days: MonthDay[] } & Schedule>("/hr/attendance/month/", { employee, year, month }),
@@ -224,9 +232,10 @@ export function AttendanceMonth() {
     if (!(amount >= 0) || meal.trim() === "") return;
     setDays((list) => list.map((d) => (!d.from_leave && !d.is_missing && (d.check_in || d.check_out) ? { ...d, meal_amount: amount.toFixed(2) } : d)));
     setDirty(true);
-    toast(tr("Оброк од {0} ден. применет на {1} дена", amount.toFixed(2), withAttendance), "success");
+    toast(tr("Оброк од {0} MKD применет на {1} дена", formatMoney(amount), withAttendance), "success");
   };
-  const shift = (delta: number) => {
+  const shift = async (delta: number) => {
+    if (!(await guard())) return;
     const idx = year * 12 + month - 1 + delta;
     setYm(monthValue(Math.floor(idx / 12), (idx % 12) + 1));
   };
@@ -255,18 +264,19 @@ export function AttendanceMonth() {
   const unfilled = days.filter((d) => d.is_working_day && !d.is_holiday && !d.from_leave && !d.is_missing && !d.check_in && !d.check_out).length;
   return (
     <Page title={tr("Присуство по месец")}>
+      {dialog}
       <PageHeader title={tr("Присуство по месец")} subtitle={tr("Целиот месец за еден вработен")}
-        actions={<>
-          <div style={{ minWidth: 280 }}>
+        controls={<>
+          <div className="min-field-lg">
             <Field label={tr("Вработен")} htmlFor="am-emp">
-              <RelatedSelect id="am-emp" related={{ endpoint: `${API_BASE}/people/employees/` }} value={employee} onChange={(v) => setEmployee(v)} placeholder={tr("Изберете вработен")} />
+              <RelatedSelect id="am-emp" related={{ endpoint: `${API_BASE}/people/employees/` }} value={employee} onChange={async (v) => { if (await guard()) setEmployee(v); }} placeholder={tr("Изберете вработен")} />
             </Field>
           </div>
           <Field label={t.month} htmlFor="am-month">
             <div className="row-tight">
-              <IconButton label={tr("Претходен месец")} icon={ChevronLeft} variant="default" onClick={() => shift(-1)} />
-              <input id="am-month" type="month" className="form-control" value={ym} onChange={(e) => e.target.value && setYm(e.target.value)} style={{ width: 160 }} />
-              <IconButton label={tr("Следен месец")} icon={ChevronRight} variant="default" onClick={() => shift(1)} />
+              <IconButton label={tr("Претходен месец")} icon={ChevronLeft} variant="default" onClick={() => void shift(-1)} />
+              <MonthInput id="am-month" label={t.month} value={ym} onChange={async (v) => { if (await guard()) setYm(v); }} />
+              <IconButton label={tr("Следен месец")} icon={ChevronRight} variant="default" onClick={() => void shift(1)} />
             </div>
           </Field>
         </>} />
@@ -298,7 +308,7 @@ export function AttendanceMonth() {
                     {days.map((d, i) => {
                       const off = !d.is_working_day || d.is_holiday;
                       return (
-                        <tr key={d.date} className={off ? "off-day" : undefined} style={d.from_leave ? { opacity: 0.6 } : undefined}>
+                        <tr key={d.date} className={[off ? "off-day" : "", d.from_leave ? "on-leave" : ""].join(" ").trim() || undefined}>
                           <td className="nowrap num">{formatDate(d.date)}</td>
                           <td className="small">{d.day_name}{d.is_holiday ? <span className="tone-warning">{" "}{tr("· празник")}</span> : null}{d.from_leave ? <span className="muted">{" "}{tr("· отсуство")}</span> : null}</td>
                           <td><input type="time" className="form-control sm" disabled={d.from_leave || d.is_missing} value={d.check_in?.slice(0, 5) ?? ""}
@@ -314,7 +324,7 @@ export function AttendanceMonth() {
                               {REASONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                             </select>
                           </td>
-                          <td style={{ minWidth: 220 }}>
+                          <td className="min-field">
                             <RelatedSelect related={{ endpoint: `${API_BASE}/projects/projects/` }} value={d.project}
                               disabled={d.from_leave || d.is_missing} onChange={(v) => update(i, { project: v })} />
                           </td>
@@ -402,8 +412,8 @@ export function KpiMonth() {
   return (
     <Page title={tr("Показатели по месец")}>
       <PageHeader title={tr("Показатели по месец")} subtitle={tr("Пресметано од присуството во живо; „Зачувај“ го запишува месецот во показателите")}
-        actions={<>
-          <Field label={t.month} htmlFor="kpi-month"><input id="kpi-month" type="month" className="form-control" value={ym} onChange={(e) => e.target.value && setYm(e.target.value)} /></Field>
+        controls={<>
+          <Field label={t.month} htmlFor="kpi-month"><MonthInput id="kpi-month" label={t.month} value={ym} onChange={setYm} /></Field>
           <div style={{ minWidth: 220 }}>
             <Field label={tr("Оддел")} htmlFor="kpi-dept">
               <RelatedSelect id="kpi-dept" related={{ endpoint: `${API_BASE}/org/departments/` }} value={department} onChange={(v) => setDepartment(v)} placeholder={tr("Сите оддели")} />

@@ -73,12 +73,12 @@ describe("daily report form", () => {
     expect(screen.queryByLabelText("hours_start")).not.toBeInTheDocument();
     await userEvent.type(screen.getByLabelText("km_end"), "1300");
     expect((screen.getByLabelText("km_worked") as HTMLInputElement).value).toBe("100");
-    expect((screen.getByLabelText("calculated_consumption") as HTMLInputElement).value).toBe("30.00");
+    expect((screen.getByLabelText("calculated_consumption") as HTMLInputElement).value).toBe("30,00");
     // right next to the km worked
     expect(screen.getByRole("region", { name: "Километража" })).toContainElement(screen.getByLabelText("calculated_consumption"));
     await userEvent.type(screen.getByLabelText("fuel_liters"), "40");
     await userEvent.type(screen.getByLabelText("price_per_liter"), "80");
-    expect((screen.getByLabelText("total_fuel_price_mkd") as HTMLInputElement).value).toBe("3200.00");
+    expect((screen.getByLabelText("total_fuel_price_mkd") as HTMLInputElement).value).toBe("3.200,00");
   });
 
   it("shows hours instead of km for equipment and hides everything else when the vehicle did not work", async () => {
@@ -88,15 +88,15 @@ describe("daily report form", () => {
     });
     wrap(<ResourceForm meta={REPORT} defaults={{ vehicle: 9 }} onSaved={() => undefined} />);
     const hoursStart = await screen.findByLabelText("hours_start") as HTMLInputElement;
-    await waitFor(() => expect(hoursStart.value).toBe("512.5"));
+    await waitFor(() => expect(hoursStart.value).toBe("512,50"));
     expect(screen.queryByLabelText("km_start")).not.toBeInTheDocument();
     await userEvent.type(screen.getByLabelText("hours_end"), "1");   // 512.51 … the person keeps typing
     await userEvent.clear(screen.getByLabelText("hours_end"));
     await userEvent.type(screen.getByLabelText("hours_end"), "520.5");
-    expect((screen.getByLabelText("hours_worked") as HTMLInputElement).value).toBe("8.00");
+    expect((screen.getByLabelText("hours_worked") as HTMLInputElement).value).toBe("8,00");
     // beside the hours worked (the km section, where the field itself is, is hidden for machinery)
     expect(screen.queryByLabelText("calculated_consumption")).not.toBeInTheDocument();
-    expect((screen.getByLabelText("Пресметана потрошувачка") as HTMLInputElement).value).toBe("96.00");
+    expect((screen.getByLabelText("Пресметана потрошувачка") as HTMLInputElement).value).toBe("96,00");
     expect(screen.getByRole("region", { name: "Моточасови" })).toContainElement(screen.getByLabelText("Пресметана потрошувачка"));
     await userEvent.click(screen.getByRole("switch"));
     expect(screen.queryByLabelText("hours_start")).not.toBeInTheDocument();
@@ -125,12 +125,12 @@ describe("payroll form", () => {
     });
     wrap(<ResourceForm meta={PAYROLL} defaults={{ employee: 12 }} onSaved={() => undefined} />);
     const total = screen.getByLabelText(/total_salary/) as HTMLInputElement;
-    await waitFor(() => expect(total.value).toBe("32600.00"));
+    await waitFor(() => expect(total.value).toBe("32.600,00"));
     expect(fetchMock.mock.calls.some(([u]) => String(u).includes("/hr/payroll/preview/?employee=12"))).toBe(true);
     expect(screen.getByText("170ч 30м")).toBeInTheDocument();
     await userEvent.type(screen.getByLabelText(/^bonuses/), "400");
-    expect(total.value).toBe("33000.00");
-    expect((screen.getByLabelText(/amount_paid_in_cash/) as HTMLInputElement).value).toBe("8000.00");
+    expect(total.value).toBe("33.000,00");
+    expect((screen.getByLabelText(/amount_paid_in_cash/) as HTMLInputElement).value).toBe("8.000,00");
   });
 
   it("fills the month's tolls and other costs, which can be changed and count in the total", async () => {
@@ -143,13 +143,13 @@ describe("payroll form", () => {
     });
     wrap(<ResourceForm meta={M} defaults={{ employee: 12 }} onSaved={() => undefined} />);
     const travel = screen.getByLabelText(/^travel_expenses/) as HTMLInputElement;
-    await waitFor(() => expect(travel.value).toBe("1260.00"));
+    await waitFor(() => expect(travel.value).toBe("1.260,00"));
     const total = screen.getByLabelText(/total_salary/) as HTMLInputElement;
-    expect(total.value).toBe("51260.00");
+    expect(total.value).toBe("51.260,00");
     await userEvent.clear(travel);
     await userEvent.type(travel, "1000");
-    expect(total.value).toBe("51000.00");
-    expect((screen.getByLabelText(/amount_paid_in_cash/) as HTMLInputElement).value).toBe("11000.00");
+    expect(total.value).toBe("51.000,00");
+    expect((screen.getByLabelText(/amount_paid_in_cash/) as HTMLInputElement).value).toBe("11.000,00");
   });
 
   it("formats hours as hours and minutes", () => {
@@ -173,14 +173,14 @@ describe("employee form", () => {
     await userEvent.click(screen.getByRole("switch", { name: "Возачка" }));
     expect(screen.getByLabelText("license_number")).toBeInTheDocument();
     await userEvent.selectOptions(screen.getByLabelText("employment_type"), "REGULAR_FIXED_54");
-    expect((screen.getByLabelText("working_hours_per_week") as HTMLInputElement).value).toBe("54.00");
+    expect((screen.getByLabelText("working_hours_per_week") as HTMLInputElement).value).toBe("54,00");
     await userEvent.type(screen.getByLabelText("net_salary"), "30000");
     await userEvent.type(screen.getByLabelText("salary_paid_via_bank"), "20000");
-    expect((screen.getByLabelText("Плата во готово") as HTMLInputElement).value).toBe("10000.00 MKD");
+    expect((screen.getByLabelText("Плата во готово") as HTMLInputElement).value).toBe("10.000,00 MKD");
     expect(screen.queryByLabelText("daily_net_salary")).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("switch", { name: "Пријавен" }));
     expect(screen.queryByLabelText("salary_paid_via_bank")).not.toBeInTheDocument();
-    expect((screen.getByLabelText("Плата во готово") as HTMLInputElement).value).toBe("30000.00 MKD");
+    expect((screen.getByLabelText("Плата во готово") as HTMLInputElement).value).toBe("30.000,00 MKD");
   });
 });
 
@@ -233,8 +233,8 @@ describe("finance and procurement forms", () => {
     routes({});
     wrap(<ResourceForm meta={INV} onSaved={() => undefined} />);
     await userEvent.type(screen.getByLabelText("net_amount"), "1000");
-    expect((screen.getByLabelText("vat_amount") as HTMLInputElement).value).toBe("180.00");
-    expect((screen.getByLabelText("gross_amount") as HTMLInputElement).value).toBe("1180.00");
+    expect((screen.getByLabelText("vat_amount") as HTMLInputElement).value).toBe("180,00");
+    expect((screen.getByLabelText("gross_amount") as HTMLInputElement).value).toBe("1.180,00");
   });
 });
 

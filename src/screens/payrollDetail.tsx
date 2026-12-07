@@ -52,7 +52,7 @@ export function PayrollAttendance({ meta, row }: { meta: ResourceMeta; row: Row 
   return (
     <>
       <Panel flush title={tr("Евиденција на присуство")}
-        sub={tr("{0} работни дена · дневница {1} ден.", num(b.expected_working_days), formatMoney(b.daily_rate))}
+        sub={tr("{0} работни дена · дневница {1} MKD", num(b.expected_working_days), formatMoney(b.daily_rate))}
         actions={b.rows.length ? <Button size="sm" icon={Printer} onClick={() => printTable(title, tableRef.current)}>{tr("Печати")}</Button> : null}>
         {!b.rows.length ? <EmptyState compact title={tr("Нема евиденција за месецот")} /> : (
           <div className="table-responsive table-wrap" style={{ maxHeight: 520 }}>

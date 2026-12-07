@@ -264,7 +264,7 @@ export function BoqEditor({ config }: { config: BoqConfig }) {
             <thead><tr>
               <th style={{ width: 28 }} /><th>{tr("Бр.")}</th><th>{tr("Назив / опис")}</th><th>{tr("Ед.")}</th><th className="num">{tr("Количина")}</th>
               {config.withCost ? <th className="num">{tr("Трошок/ед.")}</th> : null}
-              <th className="num">{tr("Цена/ед. (ден.)")}</th><th className="num">{tr("Вкупно (ден.)")}</th><th style={{ width: 150 }} />
+              <th className="num">{tr("Цена/ед. (MKD)")}</th><th className="num">{tr("Вкупно (MKD)")}</th><th style={{ width: 150 }} />
             </tr></thead>
             <tbody>{body}</tbody>
             <tfoot><tr><td /><td colSpan={cols - 2}><strong>{tr("Вкупно")}</strong></td><td className="num"><strong>{formatMoney(total)}</strong></td><td /></tr></tfoot>

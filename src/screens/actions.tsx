@@ -4,7 +4,7 @@ import { useState } from "react";
 
 import { api, ApiError, buildUrl, newIdempotencyKey, type Query } from "@/api/client";
 import type { ActionInput, ActionMeta, ResourceMeta, Row } from "@/api/types";
-import { FileInput, RelatedMulti, RelatedSelect, type StoredFileRef } from "@/components/inputs";
+import { DateInput, FileInput, RelatedMulti, RelatedSelect, type StoredFileRef } from "@/components/inputs";
 import { JsonView } from "@/components/JsonView";
 import { useTrackTask } from "@/components/tasks";
 import { Alert, Button, Field, Modal, Spinner, Switch, useConfirm, useToast } from "@/components/ui";
@@ -42,7 +42,7 @@ function InputControl({ input, value, onChange }: { input: ActionInput; value: u
   const str = value === undefined || value === null ? "" : String(value);
   switch (input.type) {
     case "date":
-      return <input id={id} className="form-control" type="date" value={str} onChange={(e) => onChange(e.target.value)} />;
+      return <DateInput id={id} value={str} onChange={(v) => onChange(v ?? "")} />;
     case "number":
     case "decimal":
       return <input id={id} className="form-control num" inputMode="decimal" value={str} onChange={(e) => onChange(e.target.value.replace(",", "."))} />;

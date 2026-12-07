@@ -8,7 +8,7 @@ import { Search, ShoppingCart } from "@/components/icons";
 import { api, API_BASE, ApiError } from "@/api/client";
 import { useEntity } from "@/app/prefs";
 import { useSession } from "@/auth/session";
-import { RelatedSelect } from "@/components/inputs";
+import { DateInput, RelatedSelect } from "@/components/inputs";
 import { Alert, Badge, Button, EmptyState, ErrorState, Field, PageHeader, Panel, SkeletonRows, Tabs, useToast } from "@/components/ui";
 import { Page } from "@/layout/Page";
 import { formatDate, formatMoney, formatNumber } from "@/lib/format";
@@ -76,7 +76,7 @@ function Levels({ entity, warehouse }: { entity: number | null; warehouse: numbe
   return (
     <div className="stack">
       <div className="row">
-        <div className="input-icon" style={{ flex: "1 1 240px", maxWidth: 340 }}>
+        <div className="input-icon grow-search">
           <Search aria-hidden />
           <input className="form-control" type="search" placeholder={tr("Шифра или назив…")} aria-label={tr("Пребарај артикл")}
             value={text} onChange={(e) => setText(e.target.value)} />
@@ -130,9 +130,9 @@ function Valuation({ entity, warehouse }: { entity: number | null; warehouse: nu
   const unreliable = (q.data?.rows ?? []).filter((r) => !r.reliable);
   return (
     <div className="stack">
-      <div className="row" style={{ alignItems: "flex-end" }}>
+      <div className="row items-end">
         <Field label={tr("Состојба на ден")} htmlFor="as-of" help={asOf ? undefined : tr("Празно = денес")}>
-          <input id="as-of" type="date" className="form-control" value={asOf} onChange={(e) => setAsOf(e.target.value)} />
+          <DateInput id="as-of" value={asOf} onChange={(v) => setAsOf(v ?? "")} />
         </Field>
         <span className="spacer" />
         {q.data ? <div className="right"><div className="small muted">{tr("Вкупна вредност")}</div>
@@ -181,7 +181,7 @@ export function StockOverview() {
   return (
     <Page title={tr("Залиха и вреднување")}>
       <PageHeader title={tr("Залиха и вреднување")} subtitle={tr("Количина по артикл, минимална залиха и вредност по просечна набавна цена")}
-        actions={<div style={{ minWidth: 240 }}>
+        controls={<div className="min-field">
           <Field label={tr("Магацин")} htmlFor="stock-warehouse">
             <RelatedSelect id="stock-warehouse" related={{ endpoint: `${API_BASE}/catalog/warehouses/` }} value={warehouse}
               onChange={(v) => setWarehouse(v)} placeholder={tr("Сите магацини")} />

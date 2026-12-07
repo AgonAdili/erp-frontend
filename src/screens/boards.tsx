@@ -6,7 +6,7 @@ import { ChevronLeft, ChevronRight } from "@/components/icons";
 
 import { api, API_BASE } from "@/api/client";
 import { Kpi, Kpis } from "@/components/dashboard";
-import { RelatedSelect } from "@/components/inputs";
+import { DateInput, RelatedSelect } from "@/components/inputs";
 import { Badge, Button, EmptyState, ErrorState, Field, IconButton, LinkButton, PageHeader, Panel, Segmented, SkeletonRows, Switch } from "@/components/ui";
 import { t } from "@/i18n/mk";
 import { Page } from "@/layout/Page";
@@ -33,7 +33,7 @@ export function OfferApprovals() {
   return (
     <Page title={tr("Одобрување понуди")}>
       <PageHeader title={tr("Одобрување понуди")} subtitle={tr("Понуди што чекаат одобрување пред да се испратат до клиентот")}
-        actions={<Switch checked={mine} onChange={setMine} label={tr("Само тие што јас ги одобрувам ({0})", q.data?.count_mine ?? 0)} />} />
+        controls={<Switch checked={mine} onChange={setMine} label={tr("Само тие што јас ги одобрувам ({0})", q.data?.count_mine ?? 0)} />} />
       {q.data ? (
         <Kpis>
           <Kpi label={tr("Чекаат одобрување")} value={q.data.count_total} />
@@ -59,7 +59,7 @@ export function OfferApprovals() {
                     <td className="num">{formatMoney(r.total)}</td>
                     <td className="right nowrap">
                       {r.can_approve && meta.data ? (
-                        <div className="row-tight" style={{ justifyContent: "flex-end" }}>
+                        <div className="row-tight justify-end">
                           {decide.map((a) => (
                             <ActionButton key={a.name} meta={meta.data!} action={a} row={{ id: r.id, status: r.status, version: r.version }}
                               variant={a.url_path === "approve" ? "primary" : "default"} onDone={() => { void q.refetch(); invalidate(); }} />
@@ -87,7 +87,7 @@ function Cell({ day }: { day: Data }) {
       {day.work_orders.map((w: Data) => (
         <Link key={w.id} to={`/workorders/work-orders/${w.id}`} className="board-item">
           <span className="strong small">{w.wo_number || `#${w.id}`}</span>
-          <span className="xs muted truncate" style={{ display: "block" }}>{w.project}</span>
+          <span className="xs muted truncate block">{w.project}</span>
         </Link>
       ))}
     </td>
@@ -118,11 +118,13 @@ export function ResourceBoard() {
   return (
     <Page title={tr("Распоред на ресурси")}>
       <PageHeader title={tr("Распоред на ресурси")} subtitle={d ? d.label : tr("Возила, машини и работници по ден")}
-        actions={d ? <>
-          <IconButton label={tr("Претходна недела")} icon={ChevronLeft} variant="default" onClick={() => setWeek(d.prev_week)} />
-          <Button onClick={() => setWeek("")}>{tr("Оваа недела")}</Button>
-          <IconButton label={tr("Следна недела")} icon={ChevronRight} variant="default" onClick={() => setWeek(d.next_week)} />
-        </> : null} />
+        controls={d ? <div className="ea-field"><span className="label">{tr("Недела")}</span>
+          <div className="row-tight">
+            <IconButton label={tr("Претходна недела")} icon={ChevronLeft} variant="default" onClick={() => setWeek(d.prev_week)} />
+            <Button onClick={() => setWeek("")}>{tr("Оваа недела")}</Button>
+            <IconButton label={tr("Следна недела")} icon={ChevronRight} variant="default" onClick={() => setWeek(d.next_week)} />
+          </div>
+        </div> : null} />
       {q.isLoading ? <SkeletonRows rows={8} cols={8} /> : q.error ? <ErrorState error={q.error} onRetry={() => void q.refetch()} /> : d ? <>
         <div className="legend">
           <span><span className="swatch" style={{ background: "var(--ea-subtle)", border: "1px solid var(--ea-go)" }} />{tr("распореден")}</span>
@@ -162,13 +164,12 @@ export function LeaveTimeline() {
   return (
     <Page title={tr("Распоред на отсуства")}>
       <PageHeader title={tr("Распоред на отсуства")} subtitle={d?.period_label ?? tr("Кој е отсутен и кога")}
-        actions={<LinkButton to="/hr/leaves/new" variant="primary">{tr("Ново отсуство")}</LinkButton>} />
-      <Panel>
-        <div className="toolbar">
+        actions={<LinkButton to="/hr/leaves/new" variant="primary">{tr("Ново отсуство")}</LinkButton>}
+        controls={<>
           <div className="ea-field"><span className="label">{tr("Приказ")}</span><Segmented label={tr("Приказ")} value={scale} onChange={setScale} options={SCALES} /></div>
           {scale === "range" ? <>
-            <Field label={t.from} htmlFor="lt-from"><input id="lt-from" type="date" className="form-control" value={range.from} onChange={(e) => setRange((r) => ({ ...r, from: e.target.value }))} /></Field>
-            <Field label={t.to} htmlFor="lt-to"><input id="lt-to" type="date" className="form-control" value={range.to} onChange={(e) => setRange((r) => ({ ...r, to: e.target.value }))} /></Field>
+            <Field label={t.from} htmlFor="lt-from"><DateInput id="lt-from" value={range.from} onChange={(v) => setRange((r) => ({ ...r, from: v ?? "" }))} /></Field>
+            <Field label={t.to} htmlFor="lt-to"><DateInput id="lt-to" value={range.to} onChange={(v) => setRange((r) => ({ ...r, to: v ?? "" }))} /></Field>
           </> : (
             <div className="ea-field"><span className="label">{t.period}</span>
               <div className="row-tight">
@@ -178,16 +179,15 @@ export function LeaveTimeline() {
               </div>
             </div>
           )}
-          <div style={{ minWidth: 220 }}>
+          <div className="min-field">
             <Field label={tr("Оддел")} htmlFor="lt-dept">
               <RelatedSelect id="lt-dept" related={{ endpoint: `${API_BASE}/org/departments/` }} value={department} onChange={(v) => setDepartment(v)} placeholder={tr("Сите оддели")} />
             </Field>
           </div>
-          <div className="ea-field" style={{ justifyContent: "flex-end", paddingBottom: 6 }}>
+          <div className="ea-field justify-end">
             <Switch checked={everyone} onChange={setEveryone} label={tr("И вработените без отсуство")} />
           </div>
-        </div>
-      </Panel>
+        </>} />
       {scale === "range" && !(range.from && range.to) ? <Panel><EmptyState title={tr("Изберете период")}>{tr("Најмногу 186 дена.")}</EmptyState></Panel> : null}
       {q.isLoading ? <SkeletonRows rows={8} cols={10} /> : q.error ? <ErrorState error={q.error} onRetry={() => void q.refetch()} /> : d ? <>
         <div className="legend">

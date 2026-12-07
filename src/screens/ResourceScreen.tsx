@@ -1,25 +1,69 @@
-/** Route `/:module/:path[/new|/:id]` → the generic list, form or detail of that API resource. `/new` is the list with
- * the new record's dialog open over it (every form is a dialog). */
+/** Route `/:module/:path[/new|/:id|/:id/edit]` → the generic list, record or form of that API resource. Every form is
+ * a dialog: `/new` is the list with the new record's dialog open over it, `/:id/edit` the record with its edit dialog
+ * open. A form opened from somewhere else carries `from=` (where closing and saving return) and may prefill fields
+ * from the link (`/hr/leaves/new?employee=12`) or copy a record (`?copy=42`). */
+import { useMemo } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import type { ResourceMeta } from "@/api/types";
+
 import { ApiError } from "@/api/client";
+import type { ResourceMeta, Row } from "@/api/types";
 import { ErrorState, Skeleton, SkeletonRows } from "@/components/ui";
 import { t } from "@/i18n/mk";
 import { Page } from "@/layout/Page";
-import { endpointFor, routeFor, useInvalidateResource, useMeta } from "@/meta/hooks";
+import { endpointFor, routeFor, useInvalidateResource, useMeta, useRecord } from "@/meta/hooks";
 import { Forbidden, NotFound } from "@/layout/NotFound";
 
 import { ResourceDetail } from "./ResourceDetail";
-import { ResourceFormDialog } from "./ResourceForm";
+import { editableFields, ResourceFormDialog } from "./ResourceForm";
 import { ResourceList } from "./ResourceList";
 
-export function ResourceScreen({ mode }: { mode: "list" | "new" | "detail" }) {
-  const { module = "", path = "", id } = useParams();
-  const endpoint = endpointFor(module, path);
-  const meta = useMeta(endpoint);
+/** Only in-app paths are followed (never an outside URL). */
+export function safeFrom(from: string | null): string | null {
+  return from && from.startsWith("/") && !from.startsWith("//") ? from : null;
+}
+
+/** Values to start a form with: link parameters that name an editable field (`/new?vehicle=5&doc_type=INSURANCE`),
+ * or a copied record (its number and code are left for the server to give). */
+function usePrefill(meta: ResourceMeta, search: URLSearchParams, copy?: Row) {
+  return useMemo(() => {
+    const out: Record<string, unknown> = {};
+    for (const f of editableFields(meta)) {
+      if (copy && f.name in copy && !["number", "code"].includes(f.name) && !/(_number|_code)$/.test(f.name)) out[f.name] = copy[f.name];
+      const v = search.get(f.name);
+      if (v === null || v === "") continue;
+      out[f.name] = ["fk", "integer"].includes(f.type) && /^\d+$/.test(v) ? Number(v) : f.type === "boolean" ? v === "true" || v === "1" : v;
+    }
+    return Object.keys(out).length ? out : undefined;
+  }, [meta, search, copy]);
+}
+
+/** The list with the new record's dialog over it; closed or saved, back to `from`, where the link came from, or the list. */
+function NewRecord({ meta, endpoint }: { meta: ResourceMeta; endpoint: string }) {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const invalidate = useInvalidateResource(endpoint);
+  const from = safeFrom(params.get("from"));
+  const copyId = params.get("copy") ?? undefined;
+  const copied = useRecord(meta.endpoint, copyId);
+  const prefill = usePrefill(meta, params, copied.data);
+  const title = `${meta.title_singular || meta.title}: ${t.addNew.toLowerCase()}`;
+  const back = () => (from ? navigate(from, { replace: true })
+    : window.history.state?.idx > 0 ? navigate(-1) : navigate(routeFor(meta.endpoint), { replace: true }));
+  return (
+    <Page title={title}>
+      <ResourceList meta={meta} />
+      {copyId && copied.isLoading ? null : (
+        <ResourceFormDialog meta={meta} title={title} defaults={prefill} onClose={back}
+          onSaved={() => { invalidate(); back(); }} />
+      )}
+    </Page>
+  );
+}
+
+export function ResourceScreen({ mode }: { mode: "list" | "new" | "detail" | "edit" }) {
+  const { module = "", path = "", id } = useParams();
+  const endpoint = endpointFor(module, path);
+  const meta = useMeta(endpoint);
   if (meta.isLoading) {
     return (
       <div className="ea-page">
@@ -30,35 +74,16 @@ export function ResourceScreen({ mode }: { mode: "list" | "new" | "detail" }) {
   }
   if (meta.error instanceof ApiError && meta.error.status === 404) return <NotFound />;
   if (meta.error instanceof ApiError && meta.error.status === 403) return <Forbidden />;
-  if (meta.error || !meta.data) return <Page><ErrorState error={meta.error} onRetry={() => void meta.refetch()} /></Page>;
+  if (meta.error || !meta.data) return <Page><ErrorState heading error={meta.error} onRetry={() => void meta.refetch()} /></Page>;
   const m = meta.data;
   if (!m.permissions.view) return <Forbidden />;
-  if (mode === "new") {
-    if (!m.permissions.add) return <Forbidden />;
-    const title = `${m.title_singular || m.title}: ${t.addNew.toLowerCase()}`;
-    // closed or saved: back where the link came from (or the list)
-    const back = () => (window.history.state?.idx > 0 ? navigate(-1) : navigate(routeFor(m.endpoint), { replace: true }));
-    return (
-      <Page title={title}>
-        <ResourceList meta={m} />
-        <ResourceFormDialog meta={m} title={title} defaults={linkDefaults(m, params)} onClose={back}
-          onSaved={() => { invalidate(); back(); }} />
-      </Page>
-    );
+  if (mode === "new") return m.permissions.add ? <NewRecord meta={m} endpoint={endpoint} /> : <Forbidden />;
+  if (mode === "edit" && id) {
+    if (!m.permissions.edit) return <Forbidden />;
+    return <div className="ea-page" key={`${id}-edit`}><ResourceDetail meta={m} id={id} edit /></div>;
   }
   if (mode === "detail" && id) {
     return <div className="ea-page" key={id}><ResourceDetail meta={m} id={id} /></div>;
   }
   return <Page title={m.title}><ResourceList meta={m} /></Page>;
-}
-
-/** `/new?vehicle=5&doc_type=INSURANCE`: a link that starts the form for a record (writable fields only). */
-function linkDefaults(meta: ResourceMeta, params: URLSearchParams): Record<string, unknown> | undefined {
-  const out: Record<string, unknown> = {};
-  for (const f of meta.fields) {
-    const v = params.get(f.name);
-    if (v === null || f.read_only) continue;
-    out[f.name] = f.type === "fk" || f.type === "integer" ? Number(v) : f.type === "boolean" ? v === "true" || v === "1" : v;
-  }
-  return Object.keys(out).length ? out : undefined;
 }

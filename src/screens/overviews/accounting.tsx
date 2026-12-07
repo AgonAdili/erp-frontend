@@ -1,8 +1,9 @@
+import { Link } from "react-router-dom";
 /** Accounting overview for one legal entity: what blocks the month close, postings, AP / AR position, VAT
  * by month and fixed assets. */
 import { ColumnChart } from "@/charts";
 import { asRows, Kpi, Kpis, Meter, StatusBand, useOverview, type Data } from "@/components/dashboard";
-import { Alert, LinkButton, Panel } from "@/components/ui";
+import { Alert, LinkButton, Panel, Section } from "@/components/ui";
 import { formatWhole, formatMoney, formatNumber, num } from "@/lib/format";
 
 import { listUrl, Overview } from "./common";
@@ -43,30 +44,32 @@ export function AccountingOverview() {
               <Kpi label={tr("ДДВ овој месец")} value={formatWhole(d.vat.net)} unit="MKD" sub={tr("излезен {0} · влезен {1}", formatWhole(d.vat.output_vat), formatWhole(d.vat.input_vat))} />
               <Kpi label={tr("Основни средства")} value={formatWhole(d.net_book_value)} unit="MKD" sub={tr("амортизација овој месец {0}", formatWhole(d.depreciation_this_month))} to="/assets" />
             </Kpis>
-            <div className="grid-2">
-              <Panel title={tr("ДДВ по месец")} sub={tr("Влезен и излезен ДДВ по датум на книжење; линијата е обврската")}>
-                <ColumnChart title={tr("Влезен и излезен ДДВ по месец")} data={vat}
-                  series={[{ key: "output_vat", name: tr("Излезен") }, { key: "input_vat", name: tr("Влезен") }, { key: "net", name: tr("Обврска"), line: true, color: "var(--ea-text)" }]} />
-              </Panel>
-              <Panel title={tr("Затворање на месецот")} sub={d.period ? String(d.period.name) : tr("Нема отворен период")}
-                actions={<LinkButton to="/accounting/fiscal-periods" size="sm">{tr("Периоди")}</LinkButton>}>
-                <div className="stack">
-                  <div className="row-tight"><span className="num" style={{ fontSize: 28, fontWeight: 600 }}>{tasks.done}</span>
-                    <span className="muted">{tr("од")}{" "}{tasks.total}{" "}{tr("задачи завршени")}</span></div>
-                  <Meter value={tasks.done} max={tasks.total || 1} label={tr("Затворање на месецот")} />
-                  <dl className="fact-list">
-                    <div><dt>{tr("Обврски кон добавувачи")}</dt><dd className="num">{formatMoney(d.payables.open)}</dd></div>
-                    <div><dt>{tr("Побарувања од купувачи")}</dt><dd className="num">{formatMoney(d.receivables.open)}</dd></div>
-                    <div><dt>{tr("Книжени налози овој месец")}</dt><dd className="num">{formatNumber(d.posted_this_month, 0)}</dd></div>
-                  </dl>
-                  <div className="row-tight" style={{ flexWrap: "wrap" }}>
-                    <LinkButton size="sm" to="/accounting/close-tasks">{tr("Задачи")}</LinkButton>
-                    <LinkButton size="sm" to="/accounting/vat-entries">{tr("Книга на ДДВ")}</LinkButton>
-                    <LinkButton size="sm" to="/accounting/accounts">{tr("Контен план")}</LinkButton>
+            <Section n={1} title={tr("Тек и состојба")}>
+              <div className="grid-2">
+                <Panel title={tr("ДДВ по месец")} sub={tr("Влезен и излезен ДДВ по датум на книжење; линијата е обврската")}>
+                  <ColumnChart title={tr("Влезен и излезен ДДВ по месец")} data={vat}
+                    series={[{ key: "output_vat", name: tr("Излезен") }, { key: "input_vat", name: tr("Влезен") }, { key: "net", name: tr("Обврска"), line: true, color: "var(--ea-text)" }]} />
+                </Panel>
+                <Panel title={tr("Затворање на месецот")} sub={d.period ? String(d.period.name) : tr("Нема отворен период")}
+                  actions={<Link to="/accounting/fiscal-periods" className="panel-link">{tr("Периоди")}</Link>}>
+                  <div className="stack">
+                    <div className="row-tight"><span className="num figure-lg">{tasks.done}</span>
+                      <span className="muted">од {tasks.total} задачи завршени</span></div>
+                    <Meter value={tasks.done} max={tasks.total || 1} label={tr("Затворање на месецот")} />
+                    <dl className="fact-list">
+                      <div><dt>{tr("Обврски кон добавувачи")}</dt><dd className="num">{formatMoney(d.payables.open)}</dd></div>
+                      <div><dt>{tr("Побарувања од купувачи")}</dt><dd className="num">{formatMoney(d.receivables.open)}</dd></div>
+                      <div><dt>{tr("Книжени налози овој месец")}</dt><dd className="num">{formatNumber(d.posted_this_month, 0)}</dd></div>
+                    </dl>
+                    <div className="row-tight wrap">
+                      <LinkButton size="sm" to="/accounting/close-tasks">{tr("Задачи")}</LinkButton>
+                      <LinkButton size="sm" to="/accounting/vat-entries">{tr("Книга на ДДВ")}</LinkButton>
+                      <LinkButton size="sm" to="/accounting/accounts">{tr("Контен план")}</LinkButton>
+                    </div>
                   </div>
-                </div>
-              </Panel>
-            </div>
+                </Panel>
+              </div>
+            </Section>
           </>
         );
       }}

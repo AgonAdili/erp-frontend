@@ -101,8 +101,8 @@ export const NAV_RAW: NavGroup[] = [
     key: "finance", label: tr("Финансии"), icon: icon("wallet-money-linear"), section: tr("Финансии"), module: "finance", segments: ["finance", "payables", "receivables"],
     links: [
       { to: "/finance", label: tr("Преглед"), code: "finance.dashboard.view", overview: true },
-      { to: "/payables", label: tr("Обврски кон добавувачи") },
-      { to: "/receivables", label: tr("Побарувања од купувачи") },
+      { to: "/payables", label: tr("Преглед на обврски") },
+      { to: "/receivables", label: tr("Преглед на побарувања") },
     ],
     primary: ["finance/cashbook", "payables/invoices", "payables/open-items", "payables/payments", "receivables/invoices",
       "receivables/open-items", "receivables/receipts", "finance/loans", "finance/forecasts"],

@@ -65,12 +65,12 @@ class ErrorBoundary extends Component<{ children: ReactNode; resetKey: string },
     const chunk = /dynamically imported module|Failed to fetch|Loading chunk/i.test(this.state.error.message);
     return (
       <div className="ea-page">
-        <EmptyState icon={AlertTriangle} title={chunk ? tr("Достапна е нова верзија") : tr("Екранот не може да се прикаже")}
+        <EmptyState heading icon={AlertTriangle} title={chunk ? tr("Достапна е нова верзија") : tr("Екранот не може да се прикаже")}
           action={<div className="row">
             <Button variant="primary" onClick={() => window.location.reload()}>{tr("Вчитај повторно")}</Button>
             <LinkButton to="/">{t.goHome}</LinkButton>
           </div>}>
-          {chunk ? tr("Апликацијата е ажурирана. Вчитајте ја страницата повторно.") : this.state.error.message}
+          {chunk ? tr("Апликацијата е ажурирана. Вчитајте ја страницата повторно.") : tr("Настана неочекувана грешка. Вчитајте ја страницата повторно; ако грешката се повтори, известете го администраторот.")}
         </EmptyState>
       </div>
     );
@@ -89,6 +89,7 @@ function Shell() {
             <Route path="/" element={<Home />} />
             <Route path="/profile" element={<Profile />} />
             <Route path="/inbox" element={<InboxScreen />} />
+            <Route path="/workflow/inbox" element={<Navigate to="/inbox" replace />} />
             <Route path="/notifications" element={<NotificationsScreen />} />
 
             <Route path="/offers" element={<OffersOverview />} />
@@ -120,6 +121,7 @@ function Shell() {
             <Route path="/:module/:path" element={<ResourceScreen mode="list" />} />
             <Route path="/:module/:path/new" element={<ResourceScreen mode="new" />} />
             <Route path="/:module/:path/:id" element={<ResourceScreen mode="detail" />} />
+            <Route path="/:module/:path/:id/edit" element={<ResourceScreen mode="edit" />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </Suspense>

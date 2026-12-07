@@ -17,7 +17,7 @@ export function Figures({ items, cols = 3 }: { items: [ReactNode, ReactNode, str
   );
 }
 
-export const mkd = (x: number) => `${formatMoney(x)} ${tr("ден.")}`;
+export const mkd = (x: number) => `${formatMoney(x)} MKD`;
 
 /** Parts, VAT at the given rate and the total (maintenance and tyre forms). */
 export function TotalsPanel({ parts, vat }: { parts: number; vat: number }) {

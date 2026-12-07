@@ -1,12 +1,16 @@
 import { tr } from "@/i18n";
-/** UI strings (Macedonian, as v1). Labels of fields, choices and resources come from the server's metadata.
- * One verb per action through the whole flow: the button says "Зачувај", the toast says "Зачувано". */
+/** UI strings (Macedonian), with the glossary of branding_rules/07 §2. Labels of fields, choices and resources
+ * come from the server's metadata. One verb per action through the whole flow: the button says "Зачувај", the
+ * toast says "… е зачуван." Sentence case; „…“ quotes; the ellipsis character. */
 export const t = {
   appName: "EACore",
   login: tr("Најава"),
   loginLead: tr("Најавете се со вашата корисничка сметка."),
   username: tr("Корисничко име"),
   password: tr("Лозинка"),
+  showPassword: tr("Прикажи лозинка"),
+  hidePassword: tr("Сокриј лозинка"),
+  otherAccount: tr("Најави се со друга сметка"),
   remember: tr("Запомни ме на овој уред"),
   signIn: tr("Најави се"),
   signInMicrosoft: tr("Најави се со Microsoft"),
@@ -21,15 +25,17 @@ export const t = {
   searchPlaceholder: tr("Пребарај…"),
   searchEverywhere: tr("Пребарај или оди на…"),
   filters: tr("Филтри"),
-  applyFilters: tr("Примени"),
+  moreFilters: tr("Повеќе филтри"),
+  applyFilters: tr("Филтрирај"),
   clearFilters: tr("Исчисти филтри"),
   add: tr("Додај"),
-  addNew: tr("Нов запис"),
-  edit: tr("Измени"),
+  addNew: tr("Ново"),
+  newRecord: tr("Нов запис"),
+  edit: tr("Уреди"),
   delete: tr("Избриши"),
   deleteRecord: tr("Избриши запис"),
   save: tr("Зачувај"),
-  saveChanges: tr("Зачувај промени"),
+  saveChanges: tr("Зачувај"),
   cancel: tr("Откажи"),
   close: tr("Затвори"),
   back: tr("Назад"),
@@ -52,21 +58,39 @@ export const t = {
   open: tr("Отвори"),
   openFull: tr("Отвори цела страница"),
   peek: tr("Брз преглед"),
-  noResults: tr("Нема записи"),
-  noResultsFiltered: tr("Ниеден запис не одговара на филтрите."),
+  noResults: tr("Нема записи."),
+  noResultsFiltered: tr("Нема резултати за овие филтри."),
+  noData: tr("нема податоци"),
   page: tr("Страна"),
   of: tr("од"),
   total: tr("вкупно"),
   rows: tr("редови"),
   perPage: tr("по страна"),
   selected: tr("избрани"),
-  saved: tr("Зачувано"),
+  saved: tr("Зачувано."),
   created: tr("Креирано"),
   deleted: tr("Избришано"),
   done: tr("Готово"),
   confirmDelete: tr("Записот ќе биде трајно избришан. Ова не може да се врати."),
   conflict: tr("Записот е изменет од друг корисник. Прикажана е најновата верзија."),
   required: tr("Задолжително поле."),
+  requiredNote: tr("* задолжително поле"),
+  errorSummary: tr("Записот не е зачуван. Поправете ги полињата:"),
+  skipToContent: tr("Прескокни до содржината"),
+  follow: tr("Следи"),
+  shown: tr("Прикажани"),
+  inList: tr("во"),
+  previous: tr("Претходен"),
+  next: tr("Следен"),
+  quickView: tr("Брз преглед"),
+  duplicate: tr("Дуплирај"),
+  howToRead: tr("Како се чита"),
+  source: tr("Извор"),
+  showData: tr("Прикажи ги податоците"),
+  openList: tr("Отвори листа"),
+  nextSteps: tr("Следни чекори"),
+  documents: tr("Документи"),
+  dateFormat: tr("дд.мм.гггг"),
   notifications: tr("Известувања"),
   inbox: tr("Одобрувања"),
   markAllRead: tr("Означи ги сите прочитани"),
@@ -85,7 +109,7 @@ export const t = {
   upload: tr("Прикачи"),
   uploadHint: tr("Повлечете датотека тука или кликнете за избор"),
   remove: tr("Отстрани"),
-  choose: tr("Избери…"),
+  choose: tr("Изберете…"),
   version: tr("Верзија"),
   createdAt: tr("Креирано"),
   updatedAt: tr("Изменето"),
@@ -97,11 +121,11 @@ export const t = {
   notFoundText: tr("Адресата можеби е погрешна или записот е избришан."),
   goHome: tr("Кон почетна"),
   unsaved: tr("Незачувани промени"),
-  leaveTitle: tr("Да се напушти формуларот?"),
-  leaveText: tr("Промените што не се зачувани ќе се изгубат."),
-  leave: tr("Напушти без зачувување"),
+  leaveTitle: tr("Имате незачувани промени"),
+  leaveText: tr("Ако излезете сега, промените ќе се изгубат."),
+  leave: tr("Отфрли промени"),
   stay: tr("Остани"),
-  theme: tr("Изглед"),
+  theme: tr("Тема"),
   themeSystem: tr("Според системот"),
   themeLight: tr("Светол"),
   themeDark: tr("Темен"),
@@ -137,8 +161,9 @@ export const t = {
   copied: tr("Копирано"),
 };
 
-export const MONTHS = [tr("Јануари"), tr("Февруари"), tr("Март"), tr("Април"), tr("Мај"), tr("Јуни"), tr("Јули"), tr("Август"), tr("Септември"), tr("Октомври"),
-  tr("Ноември"), tr("Декември")];
+/** Month names are lowercase in Macedonian (07 §2). */
+export const MONTHS = [tr("јануари"), tr("февруари"), tr("март"), tr("април"), tr("мај"), tr("јуни"), tr("јули"), tr("август"),
+  tr("септември"), tr("октомври"), tr("ноември"), tr("декември")];
 
 /** Backend module key → label (resource metadata uses these). */
 export const MODULES: Record<string, { label: string; order: number }> = {
@@ -170,3 +195,12 @@ export const MODULES: Record<string, { label: string; order: number }> = {
 export function moduleLabel(key: string): string {
   return MODULES[key]?.label ?? key;
 }
+
+/** Common status codes (07 §2), for a status the server sends without its label: a code never shows raw. */
+export const STATUS_LABELS: Record<string, string> = {
+  DRAFT: tr("Нацрт"), SUBMITTED: tr("Поднесено"), PENDING: tr("Чека одобрување"), PENDING_APPROVAL: tr("Чека одобрување"),
+  APPROVED: tr("Одобрено"), REJECTED: tr("Одбиено"), RETURNED: tr("Вратено"), IN_PROGRESS: tr("Во тек"), COMPLETED: tr("Завршено"),
+  CANCELLED: tr("Откажано"), PAID: tr("Платено"), PARTIALLY_PAID: tr("Делумно платено"), UNPAID: tr("Неплатено"), OVERDUE: tr("Задоцнето"),
+  OPEN: tr("Отворено"), CLOSED: tr("Затворено"), POSTED: tr("Книжено"), NOT_POSTED: tr("Не е книжено"), ACTIVE: tr("Активно"),
+  INACTIVE: tr("Неактивно"), MATCHED: tr("Усогласено"), UNMATCHED: tr("Неусогласено"),
+};

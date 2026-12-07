@@ -1,8 +1,9 @@
+import { Link } from "react-router-dom";
 /** Offers overview: the request → offer flow, values and conversion, the six-month trend, and what needs
  * someone's attention (approvals, expiring offers, follow-ups). */
 import { ColumnChart } from "@/charts";
 import { asRows, DataTable, Kpi, Kpis, StatusBand, useOverview, type Data } from "@/components/dashboard";
-import { Badge, LinkButton, Panel } from "@/components/ui";
+import { Badge, LinkButton, Panel, Section } from "@/components/ui";
 import { formatWhole, formatDate, formatNumber, num } from "@/lib/format";
 
 import { listUrl, Overview } from "./common";
@@ -37,40 +38,46 @@ export function OffersOverview() {
               <Kpi label={tr("Конверзија")} value={formatNumber(d.conversion_rate, 1)} unit="%" sub={tr("прифатени од испратени")} />
               <Kpi label={tr("Маржа на прифатени")} value={formatWhole(d.margin)} unit="MKD" sub={tr("{0} % од приходот", formatNumber(d.margin_rate, 1))} />
             </Kpis>
-            <Panel title={tr("Испратени и прифатени по месец")} sub={tr("Вредност во MKD, последни 6 месеци")}>
-              <ColumnChart title={tr("Испратени и прифатени понуди по месец")} data={trend.map((r) => ({ label: String(r.label), sent: num(r.sent), accepted: num(r.accepted) }))}
-                series={[{ key: "sent", name: tr("Испратени") }, { key: "accepted", name: tr("Прифатени") }]} />
-            </Panel>
-            <div className="grid-2">
-              <Panel title={tr("Чекаат одобрување")} sub={tr("Понуди што не можат да се испратат без одобрување")} flush
-                actions={<LinkButton to="/offers/approvals" size="sm">{tr("Отвори одобрувања")}</LinkButton>}>
-                <DataTable rows={asRows(d.pending_approval)} empty={tr("Нема понуди што чекаат одобрување")} columns={[
-                  { key: "offer_number", label: tr("Понуда"), to: offer }, { key: "client", label: tr("Клиент") },
-                  { key: "total", label: tr("Вкупно"), kind: "money" }]} />
+            <Section n={1} title={tr("Што бара акција")}>
+              <div className="grid-2">
+                <Panel title={tr("Чекаат одобрување")} sub={tr("Понуди што не можат да се испратат без одобрување")} flush
+                  actions={<Link to="/offers/approvals" className="panel-link">{tr("Отвори одобрувања")}</Link>}>
+                  <DataTable rows={asRows(d.pending_approval)} empty={tr("Нема понуди што чекаат одобрување")} columns={[
+                    { key: "offer_number", label: tr("Понуда"), to: offer }, { key: "client", label: tr("Клиент") },
+                    { key: "total", label: tr("Вкупно"), kind: "money" }]} />
+                </Panel>
+                <Panel title={tr("Истекуваат во следните 7 дена")} flush>
+                  <DataTable rows={asRows(d.expiring)} empty={tr("Ниедна понуда не истекува оваа недела")} columns={[
+                    { key: "offer_number", label: tr("Понуда"), to: offer }, { key: "client", label: tr("Клиент") },
+                    { key: "valid_until", label: tr("Важи до"), kind: "date" }, { key: "total", label: tr("Вкупно"), kind: "money" }]} />
+                </Panel>
+                <Panel title={tr("Задоцнети следења")} flush>
+                  <DataTable rows={asRows(d.followups_overdue)} empty={tr("Нема задоцнети следења")} columns={[
+                    { key: "offer_number", label: tr("Понуда"), to: (r) => `/offers/offers/${r.offer}` },
+                    { key: "client", label: tr("Клиент") }, { key: "followup_date", label: tr("Рок"), kind: "date", render: (r) => <Badge tone="danger">{formatDate(r.followup_date)}</Badge> },
+                    { key: "responsible", label: tr("Одговорен") }]} />
+                </Panel>
+                <Panel title={tr("Следења денес")} flush>
+                  <DataTable rows={asRows(d.followups_today)} empty={tr("Нема следења за денес")} columns={[
+                    { key: "offer_number", label: tr("Понуда"), to: (r) => `/offers/offers/${r.offer}` },
+                    { key: "client", label: tr("Клиент") }, { key: "responsible", label: tr("Одговорен") }]} />
+                </Panel>
+              </div>
+            </Section>
+            <Section n={2} title={tr("Тек и состојба")}>
+              <Panel title={tr("Испратени и прифатени по месец")} sub={tr("Вредност во MKD, последни 6 месеци")}>
+                <ColumnChart title={tr("Испратени и прифатени понуди по месец")} data={trend.map((r) => ({ label: String(r.label), sent: num(r.sent), accepted: num(r.accepted) }))}
+                  series={[{ key: "sent", name: tr("Испратени") }, { key: "accepted", name: tr("Прифатени") }]} />
               </Panel>
-              <Panel title={tr("Истекуваат во следните 7 дена")} flush>
-                <DataTable rows={asRows(d.expiring)} empty={tr("Ниедна понуда не истекува оваа недела")} columns={[
-                  { key: "offer_number", label: tr("Понуда"), to: offer }, { key: "client", label: tr("Клиент") },
-                  { key: "valid_until", label: tr("Важи до"), kind: "date" }, { key: "total", label: tr("Вкупно"), kind: "money" }]} />
+            </Section>
+            <Section n={3} title={tr("Листи и детали")}>
+              <Panel title={tr("Последни барања за понуда")} flush actions={<Link to="/offers/requests" className="panel-link">{tr("Сите барања")}</Link>}>
+                <DataTable rows={asRows(d.latest_requests)} columns={[
+                  { key: "number", label: tr("Барање"), to: (r) => `/offers/requests/${r.id}` }, { key: "client", label: tr("Клиент") },
+                  { key: "status_label", label: tr("Статус"), render: (r) => <Badge tone={r.status === "NEW" ? "info" : r.status === "READY_FOR_CALCULATION" ? "warning" : ""}>{String(r.status_label)}</Badge> },
+                  { key: "created_at", label: tr("Внесено"), kind: "datetime" }]} />
               </Panel>
-              <Panel title={tr("Задоцнети следења")} flush>
-                <DataTable rows={asRows(d.followups_overdue)} empty={tr("Нема задоцнети следења")} columns={[
-                  { key: "offer_number", label: tr("Понуда"), to: (r) => `/offers/offers/${r.offer}` },
-                  { key: "client", label: tr("Клиент") }, { key: "followup_date", label: tr("Рок"), kind: "date", render: (r) => <Badge tone="danger">{formatDate(r.followup_date)}</Badge> },
-                  { key: "responsible", label: tr("Одговорен") }]} />
-              </Panel>
-              <Panel title={tr("Следења денес")} flush>
-                <DataTable rows={asRows(d.followups_today)} empty={tr("Нема следења за денес")} columns={[
-                  { key: "offer_number", label: tr("Понуда"), to: (r) => `/offers/offers/${r.offer}` },
-                  { key: "client", label: tr("Клиент") }, { key: "responsible", label: tr("Одговорен") }]} />
-              </Panel>
-            </div>
-            <Panel title={tr("Последни барања за понуда")} flush actions={<LinkButton to="/offers/requests" size="sm">{tr("Сите барања")}</LinkButton>}>
-              <DataTable rows={asRows(d.latest_requests)} columns={[
-                { key: "number", label: tr("Барање"), to: (r) => `/offers/requests/${r.id}` }, { key: "client", label: tr("Клиент") },
-                { key: "status_label", label: tr("Статус"), render: (r) => <Badge tone={r.status === "NEW" ? "info" : r.status === "READY_FOR_CALCULATION" ? "warning" : ""}>{String(r.status_label)}</Badge> },
-                { key: "created_at", label: tr("Внесено"), kind: "datetime" }]} />
-            </Panel>
+            </Section>
           </>
         );
       }}

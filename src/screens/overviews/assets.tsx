@@ -3,7 +3,7 @@
 import { API_BASE } from "@/api/client";
 import { ColumnChart } from "@/charts";
 import { DataTable, Kpi, Kpis, StatusBand, useCount, useOverview, type Data } from "@/components/dashboard";
-import { LinkButton, Panel } from "@/components/ui";
+import { LinkButton, Panel, Section } from "@/components/ui";
 import { formatWhole, formatMoney, formatNumber, num } from "@/lib/format";
 
 import { listUrl, Overview } from "./common";
@@ -48,24 +48,28 @@ export function AssetsOverview() {
               <Kpi label={tr("Без услови за амортизација")} value={attention.data ? formatNumber(attention.data.length, 0) : "…"} sub={tr("ќе бидат прескокнати")}
                 tone={attention.data?.length ? "attention" : undefined} />
             </Kpis>
-            <Panel title={tr("По класа на средства")} sub={tr("Сегашна вредност и акумулирана амортизација (заедно: набавна вредност)")}>
-              <ColumnChart title={tr("Средства по класа")} stacked data={rows.map((r) => ({ label: String(r.asset_class__name ?? r.asset_class__code ?? "—"), nbv: num(r.nbv), accum: num(r.accum) }))}
-                series={[{ key: "nbv", name: tr("Сегашна вредност") }, { key: "accum", name: tr("Амортизирано") }]} />
-            </Panel>
-            <div className="grid-2">
-              <Panel title={tr("Регистар по класа")} flush>
-                <DataTable rows={rows} columns={[
-                  { key: "asset_class__name", label: tr("Класа"), render: (r) => String(r.asset_class__name ?? r.asset_class__code ?? "—") },
-                  { key: "n", label: tr("Број"), kind: "number" }, { key: "cost", label: tr("Набавна"), kind: "money" },
-                  { key: "nbv", label: tr("Сегашна"), kind: "money" }]}
-                  footer={rows.length > 1 ? <tfoot><tr><td>{tr("Вкупно")}</td><td className="num">{formatNumber(tot.n, 0)}</td><td className="num">{formatMoney(tot.cost)}</td><td className="num">{formatMoney(tot.nbv)}</td></tr></tfoot> : undefined} />
+            <Section n={1} title={tr("Тек и состојба")}>
+              <Panel title={tr("По класа на средства")} sub={tr("Сегашна вредност и акумулирана амортизација (заедно: набавна вредност)")}>
+                <ColumnChart title={tr("Средства по класа")} stacked data={rows.map((r) => ({ label: String(r.asset_class__name ?? r.asset_class__code ?? "—"), nbv: num(r.nbv), accum: num(r.accum) }))}
+                  series={[{ key: "nbv", name: tr("Сегашна вредност") }, { key: "accum", name: tr("Амортизирано") }]} />
               </Panel>
-              <Panel title={tr("Ќе бидат прескокнати при амортизација")} sub={tr("Активни средства на кои им недостасува податок")} flush>
-                <DataTable rows={attention.data ?? []} maxHeight={380} empty={tr("Сите активни средства се подготвени")} columns={[
-                  { key: "asset_code", label: tr("Шифра"), to: (r) => `/${FA}/${r.id}` }, { key: "asset_name", label: tr("Средство") },
-                  { key: "reason", label: tr("Причина"), className: "small" }]} />
-              </Panel>
-            </div>
+            </Section>
+            <Section n={2} title={tr("Листи и детали")}>
+              <div className="grid-2">
+                <Panel title={tr("Регистар по класа")} flush>
+                  <DataTable rows={rows} columns={[
+                    { key: "asset_class__name", label: tr("Класа"), render: (r) => String(r.asset_class__name ?? r.asset_class__code ?? "—") },
+                    { key: "n", label: tr("Број"), kind: "number" }, { key: "cost", label: tr("Набавна"), kind: "money" },
+                    { key: "nbv", label: tr("Сегашна"), kind: "money" }]}
+                    footer={rows.length > 1 ? <tfoot><tr><td>{tr("Вкупно")}</td><td className="num">{formatNumber(tot.n, 0)}</td><td className="num">{formatMoney(tot.cost)}</td><td className="num">{formatMoney(tot.nbv)}</td></tr></tfoot> : undefined} />
+                </Panel>
+                <Panel title={tr("Ќе бидат прескокнати при амортизација")} sub={tr("Активни средства на кои им недостасува податок")} flush>
+                  <DataTable rows={attention.data ?? []} maxHeight={380} empty={tr("Сите активни средства се подготвени")} columns={[
+                    { key: "asset_code", label: tr("Шифра"), to: (r) => `/${FA}/${r.id}` }, { key: "asset_name", label: tr("Средство") },
+                    { key: "reason", label: tr("Причина"), className: "small" }]} />
+                </Panel>
+              </div>
+            </Section>
           </>
         );
       }}

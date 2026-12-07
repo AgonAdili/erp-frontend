@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { api, ApiError, API_BASE, newIdempotencyKey } from "@/api/client";
 import type { ActionMeta, Page, ResourceMeta, Row } from "@/api/types";
+import { DateInput } from "@/components/inputs";
 import { Alert, Button, ErrorState, Modal, Field, SkeletonPanel, useToast } from "@/components/ui";
 import { useTrackTask } from "@/components/tasks";
 import { travelOrderReportDefaults } from "@/forms/fleet";
@@ -245,7 +246,7 @@ function ReceiveGoodsForm({ meta, row, onClose, onDone }: { meta: ResourceMeta; 
       {error ? <Alert tone="danger">{error}</Alert> : null}
       <div className="form-grid">
         <div className="w-6"><Field label={tr("Број на испратница")} htmlFor="gr-dn"><input id="gr-dn" className="form-control" value={head.delivery_note_number} onChange={(e) => setHead({ ...head, delivery_note_number: e.target.value })} /></Field></div>
-        <div className="w-6"><Field label={tr("Примено на")} htmlFor="gr-at" required><input id="gr-at" type="datetime-local" className="form-control" value={head.received_at} onChange={(e) => setHead({ ...head, received_at: e.target.value })} /></Field></div>
+        <div className="w-6"><Field label={tr("Примено на")} htmlFor="gr-at" required><DateInput id="gr-at" withTime value={head.received_at} onChange={(v) => setHead({ ...head, received_at: v ?? "" })} /></Field></div>
         <div className="w-6"><Field label={tr("Место на испорака")} htmlFor="gr-loc"><input id="gr-loc" className="form-control" value={head.delivery_location} onChange={(e) => setHead({ ...head, delivery_location: e.target.value })} /></Field></div>
         <div className="w-6"><Field label={tr("Општа состојба")} htmlFor="gr-cond">
           <select id="gr-cond" className="form-control" value={head.condition} onChange={(e) => setHead({ ...head, condition: e.target.value })}>

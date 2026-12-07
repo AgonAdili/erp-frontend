@@ -5,6 +5,8 @@ import type { ReactElement, SVGProps } from "react";
 
 export type IconProps = SVGProps<SVGSVGElement> & { "aria-hidden"?: boolean | "true" | "false" };
 export type LucideIcon = (props: IconProps) => ReactElement;
+/** The same type under the name main's screens use. */
+export type IconType = LucideIcon;
 
 /** A Solar icon by its sprite id. Decorative (aria-hidden) unless the caller passes an aria-label. */
 export function icon(id: string): LucideIcon {
@@ -95,3 +97,14 @@ export const XCircle = icon("close-circle-linear");
 export const Database = icon("database-linear");
 export const Folder = icon("folder-linear");
 export const Card = icon("card-linear");
+// the icons the branding-rules screens added (main)
+export const ArrowRight = icon("arrow-right-linear");
+export const Bookmark = icon("bookmark-linear");
+export const Calendar = icon("calendar-linear");
+export const ChevronsUpDown = icon("sort-vertical-linear");
+export const Copy = icon("copy-linear");
+export const EyeOff = icon("eye-closed-linear");
+export const Hourglass = icon("hourglass-linear");
+export const PanelLeftOpen = icon("alt-arrow-right-linear");
+export const Question = icon("question-circle-linear");
+export const SlidersHorizontal = icon("tuning-2-linear");

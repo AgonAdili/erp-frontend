@@ -1,17 +1,20 @@
-/** Any resource's list, from its metadata: live search, filter popover with chips, sortable columns, column
- * picker, saved views, paging with page size, keyboard row navigation, quick view drawer, export, bulk actions. */
+/** Any resource's list, from its metadata: live search, the status overview (counts per status; a click filters),
+ * filter popover with chips, sortable columns, column picker, saved views, paging with page size, keyboard row
+ * navigation, quick view drawer, the row menu (open, edit, duplicate; delete is never in a row), export, bulk
+ * actions. The page's ids are remembered so a record can offer previous / next. */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Columns3, Download, Eye, FileSpreadsheet, Filter, Plus, Search,
-  SearchX, Star, Trash2, X,
+  ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Columns3, Copy, Download, ExternalLink, Eye, FileSpreadsheet, Filter, MoreHorizontal,
+  Pencil, Plus, Search, SearchX, Star, Trash2, X,
 } from "@/components/icons";
 
 import { api, ApiError, download, type Query } from "@/api/client";
 import type { ColumnMeta, FilterMeta, ResourceMeta, Row } from "@/api/types";
 import { useStored } from "@/app/prefs";
-import { RelatedSelect } from "@/components/inputs";
+import { useCount } from "@/components/dashboard";
+import { DateInput, RelatedSelect } from "@/components/inputs";
 import { useTrackTask } from "@/components/tasks";
 import {
   Badge, Button, Drawer, EmptyState, ErrorState, IconButton, Menu, PageHeader, Popover, SkeletonRows, statusTone,
@@ -26,7 +29,7 @@ import { ResourceDetail } from "./ResourceDetail";
 import { ResourceFormDialog } from "./ResourceForm";
 import { tr } from "@/i18n";
 
-const RESERVED = new Set(["page", "page_size", "search", "ordering"]);
+const RESERVED = new Set(["page", "page_size", "search", "ordering", "from"]);
 const PAGE_SIZES = [25, 50, 100];
 
 export function isStatusColumn(name: string) {
@@ -57,7 +60,13 @@ export function Cell({ row, col }: { row: Row; col: ColumnMeta }) {
     return v ? <Badge tone="success" plain>{t.yes}</Badge> : <span className="muted-cell">{t.no}</span>;
   }
   if (!text) return <span className="muted-cell">—</span>;
+  if (col.type === "decimal" && String(row[col.name]).startsWith("-")) return <span className="neg">{text}</span>;
   return <>{text}</>;
+}
+
+/** The ids of the list page last shown, so a record can offer previous / next ("3 од 25 во „…“"). */
+export function rememberListPage(key: string, ids: number[], title: string, search: string) {
+  try { window.sessionStorage.setItem(`eacore.list.${key}`, JSON.stringify({ ids, title, search })); } catch { /* storage unavailable */ }
 }
 
 // ── filters ──────────────────────────────────────────────────────────────────
@@ -69,11 +78,11 @@ function FilterControl({ filter, params, set }: { filter: FilterMeta; params: UR
       <div className="ea-field">
         <label htmlFor={id}>{filter.label}</label>
         <div className="row-tight">
-          <input id={id} className="form-control" type="date" value={params.get(`${filter.name}__gte`) ?? ""}
-            onChange={(e) => set(`${filter.name}__gte`, e.target.value)} aria-label={`${filter.label} ${t.from.toLowerCase()}`} />
+          <DateInput id={id} value={params.get(`${filter.name}__gte`)} onChange={(v) => set(`${filter.name}__gte`, v ?? "")}
+            aria-label={`${filter.label}: ${t.from.toLowerCase()}`} />
           <span className="muted" aria-hidden>–</span>
-          <input className="form-control" type="date" value={params.get(`${filter.name}__lte`) ?? ""}
-            onChange={(e) => set(`${filter.name}__lte`, e.target.value)} aria-label={`${filter.label} ${t.to.toLowerCase()}`} />
+          <DateInput value={params.get(`${filter.name}__lte`)} onChange={(v) => set(`${filter.name}__lte`, v ?? "")}
+            aria-label={`${filter.label}: ${t.to.toLowerCase()}`} />
         </div>
       </div>
     );
@@ -98,9 +107,10 @@ function FilterControl({ filter, params, set }: { filter: FilterMeta; params: UR
     const v = params.get(filter.name);
     control = <RelatedSelect id={id} related={filter.related} value={v ? Number(v) : null} placeholder={t.all}
       onChange={(next) => set(filter.name, next ? String(next) : "")} />;
+  } else if (filter.type === "date") {
+    control = <DateInput id={id} value={params.get(filter.name)} onChange={(v) => set(filter.name, v ?? "")} />;
   } else {
-    control = <input id={id} className="form-control" type={filter.type === "date" ? "date" : "text"}
-      value={params.get(filter.name) ?? ""} onChange={(e) => set(filter.name, e.target.value)} />;
+    control = <input id={id} className="form-control" value={params.get(filter.name) ?? ""} onChange={(e) => set(filter.name, e.target.value)} />;
   }
   return <div className="ea-field"><label htmlFor={id}>{filter.label}</label>{control}</div>;
 }
@@ -126,23 +136,72 @@ function chipFor(meta: ResourceMeta, key: string, value: string): { label: React
   return { label, value };
 }
 
+/** The status-like filter whose counts lead the page. */
+function statusFilter(meta: ResourceMeta): FilterMeta | undefined {
+  return meta.filters.find((f) => isStatusColumn(f.name) && f.choices && f.choices.length >= 2 && f.choices.length <= 8);
+}
+
+/** Counts per status; a click filters the list (and a second click clears it). */
+function StatusOverview({ meta, filter, base, value, onPick }: {
+  meta: ResourceMeta; filter: FilterMeta; base: Query; value: string; onPick: (v: string) => void;
+}) {
+  return (
+    <div className="status-overview" role="group" aria-label={filter.label}>
+      {filter.choices!.map((c) => <StatusCount key={String(c.value)} meta={meta} filter={filter} choice={c} base={base}
+        active={value === String(c.value)} onPick={onPick} />)}
+    </div>
+  );
+}
+
+function StatusCount({ meta, filter, choice, base, active, onPick }: {
+  meta: ResourceMeta; filter: FilterMeta; choice: { value: string | number; label: string }; base: Query; active: boolean; onPick: (v: string) => void;
+}) {
+  const count = useCount(meta.endpoint, { ...base, [filter.name]: choice.value });
+  return (
+    <button type="button" aria-pressed={active} onClick={() => onPick(active ? "" : String(choice.value))}>
+      <Badge tone={statusTone(String(choice.value))}>{choice.label}</Badge>
+      <span className="so-n">{count.data === undefined ? "—" : formatNumber(count.data, 0)}</span>
+    </button>
+  );
+}
+
 // ── saved views ──────────────────────────────────────────────────────────────
 
 interface SavedView { name: string; query: string }
 
+/** Saved filter + search combinations: pick one, remove one, or name the current one (no browser prompt). */
 function ViewsMenu({ meta, state, apply }: { meta: ResourceMeta; state: URLSearchParams; apply: (q: string) => void }) {
   const [views, setViews] = useStored<SavedView[]>(`views.${meta.key}`, []);
+  const [name, setName] = useState("");
   const current = (() => { const s = new URLSearchParams(state); s.delete("page"); return s.toString(); })();
-  const items: MenuEntry[] = [
-    ...(views.length ? [{ heading: true, label: tr("Зачувани прикази") } as MenuEntry] : []),
-    ...views.map((v) => ({ label: v.name, icon: Star, onSelect: () => apply(v.query), hint: v.query === current ? tr("активен") : undefined })),
-    { label: tr("Зачувај го овој приказ…"), icon: Plus, separatorBefore: views.length > 0, disabled: !current, onSelect: () => {
-      const name = window.prompt(tr("Име на приказот"), "");
-      if (name?.trim()) setViews((list) => [...list.filter((v) => v.name !== name.trim()), { name: name.trim(), query: current }]);
-    } },
-    ...(views.length ? [{ label: tr("Избриши ги зачуваните прикази"), icon: Trash2, danger: true, onSelect: () => setViews([]) } as MenuEntry] : []),
-  ];
-  return <Menu label={tr("Прикази")} items={items} trigger={<Button size="sm" icon={Star}>{views.length ? tr("Прикази ({0})", views.length) : tr("Прикази")}</Button>} />;
+  const saveView = () => {
+    const n = name.trim();
+    if (!n || !current) return;
+    setViews((list) => [...list.filter((v) => v.name !== n), { name: n, query: current }]);
+    setName("");
+  };
+  return (
+    <Popover align="end" trigger={<Button size="sm" icon={Star}>{views.length ? tr("Прикази ({0})", views.length) : tr("Прикази")}</Button>}>
+      <div className="col-picker stack-sm">
+        {views.length ? <span className="ea-eyebrow">{tr("Зачувани прикази")}</span> : null}
+        {views.map((v) => (
+          <div key={v.name} className="row-tight">
+            <button type="button" className="link-button grow" aria-current={v.query === current ? "true" : undefined} onClick={() => apply(v.query)}>{v.name}</button>
+            <IconButton size="sm" label={`${t.remove}: ${v.name}`} icon={Trash2} onClick={() => setViews((l) => l.filter((x) => x.name !== v.name))} />
+          </div>
+        ))}
+        <div className="ea-field">
+          <label htmlFor={`view-name-${meta.key}`}>{tr("Зачувај го овој приказ")}</label>
+          <div className="row-tight">
+            <input id={`view-name-${meta.key}`} className="form-control" placeholder={tr("на пр. Мои отворени")} value={name} disabled={!current}
+              onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") saveView(); }} />
+            <Button size="sm" disabled={!name.trim() || !current} onClick={saveView}>{t.save}</Button>
+          </div>
+          {!current ? <span className="help">{tr("Прво поставете филтер или пребарување.")}</span> : null}
+        </div>
+      </div>
+    </Popover>
+  );
 }
 
 // ── list ─────────────────────────────────────────────────────────────────────
@@ -160,6 +219,7 @@ export function ResourceList({ meta, baseQuery, embedded, headerExtra }: {
   const [hidden, setHidden] = useStored<string[]>(`cols.${meta.key}`, []);
   const [pageSize, setPageSize] = useStored<number>("pageSize", 25);
   const navigate = useNavigate();
+  const location = useLocation();
   const qc = useQueryClient();
   const toast = useToast();
   const track = useTrackTask();
@@ -174,10 +234,15 @@ export function ResourceList({ meta, baseQuery, embedded, headerExtra }: {
 
   const query: Query = useMemo(() => {
     const q: Query = { ...baseQuery, page: state.get("page") ?? 1, page_size: embedded ? 10 : pageSize };
-    state.forEach((v, k) => { if (v) q[k] = v; });
+    state.forEach((v, k) => { if (v && k !== "from") q[k] = v; });
     return q;
   }, [state, baseQuery, pageSize, embedded]);
   const list = useList(meta.endpoint, query);
+
+  // the page's ids, for previous / next on the record
+  useEffect(() => {
+    if (!embedded && list.data) rememberListPage(meta.key, list.data.results.map((r) => r.id), meta.title, location.search);
+  }, [list.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const set = (key: string, value: string) => {
     const next = new URLSearchParams(state);
@@ -200,11 +265,13 @@ export function ResourceList({ meta, baseQuery, embedded, headerExtra }: {
     if (!col.sortable) return;
     set("ordering", ordering === col.name ? `-${col.name}` : ordering === `-${col.name}` ? "" : col.name);
   };
-  const activeKeys = [...state.keys()].filter((k) => !RESERVED.has(k));
+  const activeKeys = [...state.keys()].filter((k) => !RESERVED.has(k) && state.get(k));
   const route = routeFor(meta.endpoint);
   const rows = list.data?.results ?? [];
   const allIds = rows.map((r) => r.id);
-  const bulkAllowed = meta.permissions.delete || meta.bulk_actions.length > 0;
+  const bulkAllowed = !embedded && (meta.permissions.delete || meta.bulk_actions.length > 0);
+  const sFilter = embedded ? undefined : statusFilter(meta);
+  const here = `${location.pathname}${location.search}`;
   const columns = meta.columns.filter((c) => !hidden.includes(c.name));
 
   useEffect(() => { setCursor(-1); }, [list.data]);
@@ -232,7 +299,7 @@ export function ResourceList({ meta, baseQuery, embedded, headerExtra }: {
 
   const runBulk = async (name: string, label: string) => {
     const ok = await confirm({
-      title: `${label}: ${selected.length} ${t.selected}`,
+      title: name === "delete" ? tr("Да се избришат {0} записи?", selected.length) : tr("{0}: {1} записи?", label, selected.length),
       text: name === "delete" ? t.confirmDelete : tr("Акцијата „{0}“ ќе се примени на {1} записи.", label, selected.length),
       confirmLabel: name === "delete" ? `${t.delete} (${selected.length})` : label,
       danger: name === "delete",
@@ -256,7 +323,7 @@ export function ResourceList({ meta, baseQuery, embedded, headerExtra }: {
     try {
       const task = await download(`${meta.endpoint}export/`, q);
       if (task) track(task.task_id, `${t.export}: ${meta.title}`);
-      else toast(`${t.export}: ${meta.title}`, "success");
+      else toast(tr("Извезено: {0}.", meta.title), "success");
     } catch (err) {
       toast(err instanceof ApiError ? err.message : String(err), "danger");
     }
@@ -337,6 +404,13 @@ export function ResourceList({ meta, baseQuery, embedded, headerExtra }: {
   const size = list.data?.page_size ?? pageSize;
   const count = list.data?.count ?? 0;
 
+  // the row menu: open, edit, duplicate (delete is never in a row)
+  const rowMenu = (row: Row): MenuEntry[] => [
+    { label: t.open, icon: ExternalLink, to: `${route}/${row.id}` },
+    ...(meta.permissions.edit ? [{ label: t.edit, icon: Pencil, to: `${route}/${row.id}/edit?from=${encodeURIComponent(here)}` }] : []),
+    ...(meta.permissions.add && !embedded ? [{ label: t.duplicate, icon: Copy, to: `${route}/new?copy=${row.id}` }] : []),
+  ];
+
   const table = list.isLoading ? <SkeletonRows rows={embedded ? 3 : 8} cols={Math.min(columns.length, 6)} />
     : list.error ? <ErrorState error={list.error} onRetry={() => void list.refetch()} />
     : rows.length === 0 ? (
@@ -356,7 +430,7 @@ export function ResourceList({ meta, baseQuery, embedded, headerExtra }: {
           <thead>
             <tr>
               {bulkAllowed ? (
-                <th className="col-check">
+                <th className="col-check" scope="col">
                   <input type="checkbox" aria-label={tr("Избери ги сите на страната")}
                     checked={allIds.length > 0 && allIds.every((id) => selected.includes(id))}
                     ref={(el) => { if (el) el.indeterminate = selected.length > 0 && !allIds.every((id) => selected.includes(id)); }}
@@ -379,7 +453,7 @@ export function ResourceList({ meta, baseQuery, embedded, headerExtra }: {
           <tbody ref={tableRef}>
             {rows.map((row, ri) => (
               <tr key={row.id} className={`clickable${selected.includes(row.id) ? " selected" : ""}${ri === cursor ? " active-row" : ""}`}
-                onClick={(e) => { if ((e.target as HTMLElement).closest("a,button,input")) return; navigate(`${route}/${row.id}`); }}
+                onClick={(e) => { if ((e.target as HTMLElement).closest("a,button,input,[role=menu]")) return; navigate(`${route}/${row.id}`); }}
                 onMouseEnter={() => prefetch(row.id)}>
                 {bulkAllowed ? (
                   <td className="col-check">
@@ -404,6 +478,8 @@ export function ResourceList({ meta, baseQuery, embedded, headerExtra }: {
                 <td className="right">
                   <span className="row-actions">
                     <IconButton label={t.peek} icon={Eye} size="sm" onClick={() => setPeek(row.id)} />
+                    <Menu label={`${t.moreActions}: ${String(row._label ?? row.id)}`} items={rowMenu(row)}
+                      trigger={<IconButton tip={false} label={`${t.moreActions}: ${String(row._label ?? row.id)}`} icon={MoreHorizontal} size="sm" />} />
                   </span>
                 </td>
               </tr>
@@ -481,6 +557,8 @@ export function ResourceList({ meta, baseQuery, embedded, headerExtra }: {
           {[...reports, ...operations.slice(2)].map((a) => <ActionButton key={a.name} meta={meta} action={a} onDone={invalidate} domId={`act-${a.name}`} />)}
         </div>
       ) : null}
+      {sFilter ? <StatusOverview meta={meta} filter={sFilter} base={{ ...baseQuery, search: state.get("search") ?? undefined }}
+        value={state.get(sFilter.name) ?? ""} onPick={(v) => set(sFilter.name, v)} /> : null}
       {body}
       {selected.length && bulkAllowed ? (
         <div className="bulk-bar" role="region" aria-label={t.selected}>

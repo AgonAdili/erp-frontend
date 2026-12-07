@@ -1,8 +1,8 @@
 /*! @license © 2026 Mia Spasovska. EACore design system (CORE) and front-end specification (FE) — author: Mia Spasovska. All rights reserved unless agreed otherwise in writing. Fingerprint EAC-MS-C226E467F1A53502. */
 /** The app shell in FE markup (FE templates/layout.html + partials/sidebar, topbar, module_tabs, bottom_nav):
  * skip link · sidebar by colour group (icon in the group colour at rest, solid tile when current; icons-only mode saved
- * per person; a drawer under 960px) · top bar (where I am, Ctrl K, legal entity, + Ново, notifications, theme, user menu
- * with language) · the module's tabs · main · phone bottom nav. Data comes from the server's metadata and permissions:
+ * per person; a drawer under 960px) · top bar (search Ctrl K on the left, legal entity, + Ново, notifications, theme,
+ * user menu with language; no breadcrumbs) · the module's tabs · main · phone bottom nav. Data comes from the server's metadata and permissions:
  * the sidebar shows only what this user may open (useNav), never a link the server would refuse. */
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -25,7 +25,6 @@ import { groupForPath, resourcePath, SECTIONS } from "@/nav/modules";
 import { useNav, type VisibleGroup } from "@/nav/useNav";
 
 import { CommandPalette } from "./CommandPalette";
-import { CrumbProvider, useCrumb } from "./Page";
 import { tr } from "@/i18n";
 
 function useInboxCount() {
@@ -151,36 +150,6 @@ function Sidebar({ groups, activeKey, open, onClose }: { groups: VisibleGroup[];
 }
 
 // ── top bar ───────────────────────────────────────────────────────────────────
-
-function Breadcrumbs({ group }: { group?: VisibleGroup }) {
-  const location = useLocation();
-  const crumb = useCrumb();
-  const { resources } = useNav();
-  const parts = location.pathname.replace(/^\/+|\/+$/g, "").split("/").filter(Boolean);
-  const items: { to?: string; label: string }[] = [];
-  if (group) items.push({ to: group.landing, label: group.group.label });
-  const res = resources.find((r) => r.path === parts.slice(0, 2).join("/"));
-  const link = group?.links.find((l) => l.to === location.pathname);
-  if (res) {
-    items.push({ to: res.route, label: res.title });
-    if (parts[2] === "new") items.push({ label: t.addNew });
-    else if (parts[2]) items.push({ label: crumb || `#${parts[2]}` });
-  } else if (link && !link.overview) {
-    items.push({ label: link.label });
-  } else if (!link && crumb) {
-    items.push({ label: crumb });
-  }
-  if (!items.length) items.push({ label: location.pathname === "/" ? t.home : crumb || "EACore" });
-  return (
-    <nav className="ea-top-where ea-crumbs" aria-label={tr("Патека")}>
-      <ol>
-        {items.map((it, i) => (
-          <li key={i}>{i === items.length - 1 ? <b aria-current="page">{it.label}</b> : it.to ? <Link to={it.to}>{it.label}</Link> : <span>{it.label}</span>}</li>
-        ))}
-      </ol>
-    </nav>
-  );
-}
 
 function EntitySwitcher() {
   const { session } = useSession();
@@ -445,18 +414,17 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [drawer]);
 
   return (
-    <CrumbProvider>
+    <>
       <div className="ea-app">
         <a className="ea-skip" href="#main">{tr("Прескокни до содржината")}</a>
         <Sidebar groups={groups} activeKey={activeKey} open={drawer} onClose={() => setDrawer(false)} />
         <div className="ea-app-main">
           <header className="ea-top">
-            <button type="button" className="btn btn-ghost btn-icon ea-top-menu" aria-label={tr("Отвори мени")} aria-controls="ea-side"
-              aria-expanded={drawer} onClick={() => setDrawer(true)}><MenuIcon aria-hidden /></button>
-            <Breadcrumbs group={active} />
             <button type="button" className="ea-top-search" onClick={() => setPalette(true)} aria-label={tr("Барај или изврши (Ctrl K)")}>
               <Search aria-hidden /><span>{tr("Барај или изврши")}</span><Kbd>Ctrl K</Kbd>
             </button>
+            <button type="button" className="btn btn-ghost btn-icon ea-top-menu" aria-label={tr("Отвори мени")} aria-controls="ea-side"
+              aria-expanded={drawer} onClick={() => setDrawer(true)}><MenuIcon aria-hidden /></button>
             <span className="ea-board-grow" />
             <EntitySwitcher />
             <button type="button" className="btn btn-primary btn-sm ea-top-new" onClick={() => setCreating(true)}><Plus aria-hidden /><span>{tr("Ново")}</span></button>
@@ -479,7 +447,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       {creating ? <NewDialog onClose={() => setCreating(false)} /> : null}
       {shortcuts ? <ShortcutsDialog onClose={() => setShortcuts(false)} /> : null}
       <IdleDialog />
-    </CrumbProvider>
+    </>
   );
 }
 

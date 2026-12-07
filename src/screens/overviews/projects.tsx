@@ -5,9 +5,9 @@ import { useQuery } from "@tanstack/react-query";
 
 import { api } from "@/api/client";
 import { Bullet, Kpi, Kpis, StatusBand, useOverview, type Data } from "@/components/dashboard";
-import { Badge, EmptyState, ErrorState, LinkButton, PageHeader, Panel, Segmented, SkeletonPanel } from "@/components/ui";
+import { Badge, EmptyState, ErrorState, LinkButton, PageHeader, Panel, Segmented, SkeletonPanel, Section } from "@/components/ui";
 import { Page } from "@/layout/Page";
-import { formatWhole, formatDate, formatMoney, formatNumber, num } from "@/lib/format";
+import { formatWhole, formatDate, formatMoney, formatNumber, num, formatPercent } from "@/lib/format";
 import { useStored } from "@/app/prefs";
 
 import { listUrl, Overview } from "./common";
@@ -39,28 +39,30 @@ export function ProjectsOverview() {
               <Kpi label={tr("Фактурирано (платени ситуации)")} value={formatWhole(invoiced)} unit="MKD" sub={executed ? tr("{0} % од изведеното", formatNumber((invoiced / executed) * 100, 1)) : undefined} />
               <Kpi label={tr("По договорениот рок")} value={formatNumber(d.overdue, 0)} sub={tr("отворени проекти со поминат рок")} tone={d.overdue ? "alarm" : undefined} />
             </Kpis>
-            <Panel title={tr("Отворени проекти")} sub={tr("Изведено (темно) и фактурирано наспроти вредноста (линија)")} flush>
-              {!rows.length ? <EmptyState compact title={tr("Нема отворени проекти")} /> : (
-                <div className="table-responsive table-wrap">
-                  <table className="table ea-table">
-                    <thead><tr><th>{tr("Проект")}</th><th>{tr("Инвеститор")}</th><th className="num">{tr("Вредност")}</th><th style={{ width: "26%" }}>{tr("Извршување")}</th><th className="num">{tr("Изведено")}</th><th>{tr("Рок")}</th></tr></thead>
-                    <tbody>
-                      {rows.map((r) => (
-                        <tr key={String(r.id)}>
-                          <td><Link to={`/${P}/${r.id}`}>{String(r.name)}</Link>{r.code ? <div className="xs muted">{String(r.code)}</div> : null}</td>
-                          <td className="small">{String(r.customer || "") || <span className="muted-cell">—</span>}</td>
-                          <td className="num">{formatMoney(r.value)}</td>
-                          <td><Bullet budget={num(r.value)} actual={num(r.invoiced)} committed={Math.max(0, num(r.executed) - num(r.invoiced))} /></td>
-                          <td className="num">{formatNumber(r.progress_pct, 1)} %</td>
-                          <td className="nowrap">{r.deadline ? <Badge tone={r.overdue ? "danger" : ""} plain={!r.overdue}>{formatDate(r.deadline)}</Badge> : <span className="muted-cell">—</span>}
-                            {r.status === "ON_HOLD" ? <div><Badge tone="warning">{tr("паузиран")}</Badge></div> : null}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </Panel>
+            <Section n={1} title={tr("Листи и детали")}>
+              <Panel title={tr("Отворени проекти")} sub={tr("Изведено (темно) и фактурирано наспроти вредноста (линија)")} flush>
+                {!rows.length ? <EmptyState compact title={tr("Нема отворени проекти")} /> : (
+                  <div className="table-responsive table-wrap">
+                    <table className="table ea-table">
+                      <thead><tr><th>{tr("Проект")}</th><th>{tr("Инвеститор")}</th><th className="num">{tr("Вредност")}</th><th style={{ width: "26%" }}>{tr("Извршување")}</th><th className="num">{tr("Изведено")}</th><th>{tr("Рок")}</th></tr></thead>
+                      <tbody>
+                        {rows.map((r) => (
+                          <tr key={String(r.id)}>
+                            <td><Link to={`/${P}/${r.id}`}>{String(r.name)}</Link>{r.code ? <div className="xs muted">{String(r.code)}</div> : null}</td>
+                            <td className="small">{String(r.customer || "") || <span className="muted-cell">—</span>}</td>
+                            <td className="num">{formatMoney(r.value)}</td>
+                            <td><Bullet budget={num(r.value)} actual={num(r.invoiced)} committed={Math.max(0, num(r.executed) - num(r.invoiced))} /></td>
+                            <td className="num">{formatPercent(r.progress_pct, 1)}</td>
+                            <td className="nowrap">{r.deadline ? <Badge tone={r.overdue ? "danger" : ""} plain={!r.overdue}>{formatDate(r.deadline)}</Badge> : <span className="muted-cell">—</span>}
+                              {r.status === "ON_HOLD" ? <div><Badge tone="warning">{tr("паузиран")}</Badge></div> : null}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </Panel>
+            </Section>
           </>
         );
       }}

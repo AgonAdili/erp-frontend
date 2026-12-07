@@ -1,7 +1,8 @@
 /*! @license © 2026 Mia Spasovska. EACore design system (CORE) and front-end specification (FE) — author: Mia Spasovska. All rights reserved unless agreed otherwise in writing. Fingerprint EAC-MS-C226E467F1A53502. */
-/** Home (FE home.html, CORE 14): the greeting with what waits for me as bubbles (each a filtered link, most urgent
- * first), my approvals, unread notices and work orders, quick access, and the module launcher. Only data the back end
- * serves today; gamification stays off (CORE: CEO approval pending). */
+/** Home (FE home.html, CORE 14), built as a board: the greeting with what waits for me as bubbles (each a filtered
+ * link, most urgent first), the figures strip, then numbered sections: what waits for me (approvals, unread notices,
+ * my work orders, quick access) and the module launcher by section. Only data the back end serves today;
+ * gamification stays off (CORE: CEO approval pending). */
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -9,13 +10,14 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/api/client";
 import type { Page as ApiPage, Row } from "@/api/types";
 import { useSession } from "@/auth/session";
-import { useCount, type Data } from "@/components/dashboard";
+import { Kpi, Kpis, useCount, type Data } from "@/components/dashboard";
 import { Bell, ChevronRight, Inbox } from "@/components/icons";
-import { Badge, EmptyState, Panel, Skeleton } from "@/components/ui";
+import { Badge, EmptyState, Panel, Section, Skeleton, statusTone } from "@/components/ui";
 import { t } from "@/i18n/mk";
 import { QuickLinks } from "@/layout/AppShell";
 import { Page } from "@/layout/Page";
 import { formatDate, formatLongDate, formatNumber, formatRelative, todayISO } from "@/lib/format";
+import { SECTIONS } from "@/nav/modules";
 import { useNav, type VisibleGroup } from "@/nav/useNav";
 import { tr } from "@/i18n";
 
@@ -65,11 +67,17 @@ export function Home() {
   const todayWo = ((wo.data?.week ?? []) as Data[]).find((d) => d.date === todayISO())?.work_orders as Data[] | undefined;
   const name = session?.user?.first_name || session?.user?.full_name || session?.user?.username;
   const titleOf = (route: string) => resources.find((r) => r.route === route)?.title ?? groups.flatMap((g) => g.links).find((l) => l.to === route)?.label ?? route;
+  const waiting = inbox.data?.count ?? 0;
+  const unread = notes.data?.count ?? 0;
   const bubbles = [
-    { n: inbox.data?.count, text: tr("одобрувања чекаат"), to: "/inbox", tone: "caution" },
-    { n: notes.data?.count, text: tr("непрочитани известувања"), to: "/notifications", tone: "info" },
+    { n: waiting, text: waiting === 1 ? tr("барање чека одлука") : tr("барања чекаат одлука"), to: "/inbox", tone: "caution" },
+    ...(canWo ? [{ n: myWo.length, text: myWo.length === 1 ? tr("налог со ваш следен чекор") : tr("налози со ваш следен чекор"), to: "/workorders", tone: "caution" }] : []),
+    { n: unread, text: tr("непрочитани известувања"), to: "/notifications", tone: "info" },
     ...(canWo ? [{ n: todayWo?.length, text: tr("работни налози денес"), to: "/workorders", tone: "neutral" }] : []),
   ].filter((b) => b.n);
+  // the launcher by section (Оператива, Комерција, …), the tiles' count requests staggered across all of them
+  const bySection = SECTIONS.map((sec) => ({ sec, list: groups.filter((g) => g.group.section === sec) })).filter((x) => x.list.length);
+  const order = new Map(bySection.flatMap((x) => x.list).map((g, i) => [g.group.key, i]));
 
   return (
     <Page title={t.home} board>
@@ -83,11 +91,18 @@ export function Home() {
                 <li key={b.to}><Link className={`ea-bubble is-${b.tone}`} to={b.to}><span className="ea-bubble-n">{formatNumber(b.n, 0)}</span>{b.text}<ChevronRight aria-hidden /></Link></li>
               ))}
             </ul>
-          ) : null}
+          ) : !inbox.isLoading && !notes.isLoading ? <p className="ea-meta">{tr("Ништо не чека ваша одлука.")}</p> : null}
         </div>
       </section>
 
-      <h2 className="ea-section-h">{tr("Што чека на вас")}</h2>
+      <Kpis>
+        <Kpi label={tr("Одобрувања")} value={inbox.data ? formatNumber(waiting, 0) : undefined} tone={waiting ? "attention" : undefined} to="/inbox" />
+        <Kpi label={tr("Известувања")} value={notes.data ? formatNumber(unread, 0) : undefined} to="/notifications" />
+        {canWo ? <Kpi label={tr("Налози денес")} value={todayWo ? formatNumber(todayWo.length, 0) : wo.data ? "0" : undefined} to="/workorders" /> : null}
+        {canWo ? <Kpi label={tr("Налози за мене")} value={wo.data ? formatNumber(myWo.length, 0) : undefined} to="/workorders" /> : null}
+      </Kpis>
+
+      <Section n={1} title={tr("Што чека на вас")}>
       <div className="ea-grid-12">
         <Panel className="s4" title={t.inbox} flush actions={<Link className="ea-panel-link" to="/inbox">{t.viewAll}</Link>}>
           {inbox.isLoading ? <Skeleton height={60} /> : !(inbox.data?.results ?? []).length ? (
@@ -128,7 +143,7 @@ export function Home() {
                   <li key={String(w.id)}>
                     <span className="ea-rows-name"><Link to={`/workorders/work-orders/${w.id}`}><span className="ea-id">{String(w.wo_number || `#${w.id}`)}</span> · {String(w.project ?? "")}</Link>
                       <span className="ea-rows-sub">{formatDate(w.work_date)}</span></span>
-                    {w.status_label ? <Badge plain tone="info">{String(w.status_label)}</Badge> : null}
+                    {w.status_label ? <Badge plain tone={statusTone(String(w.status ?? ""))}>{String(w.status_label)}</Badge> : null}
                   </li>
                 ))}
               </ol>
@@ -139,14 +154,19 @@ export function Home() {
         )}
         {canWo ? <Panel className="s12" title={tr("Брз пристап")} flush><QuickLinks titleOf={titleOf} /></Panel> : null}
       </div>
+      </Section>
 
-      <section className="ea-launch-g" aria-labelledby="mods-h">
-        <h2 className="ea-section-h" id="mods-h">{tr("Модули")}</h2>
-        {loading ? <Skeleton height={120} /> : (
-          <ul className="ea-launch">{groups.map((g, i) => <Launch key={g.group.key} g={g} index={i} />)}</ul>
-        )}
-        {!loading && !groups.length ? <EmptyState title={tr("Немате пристап до модули")}>{tr("Побарајте пристап од администраторот.")}</EmptyState> : null}
-      </section>
+      <Section n={2} title={tr("Модули")}>
+        <div className="ea-launch-g">
+          {loading ? <Skeleton height={120} /> : bySection.map(({ sec, list }) => (
+            <div key={sec} className="stack-sm" role="group" aria-label={sec}>
+              <p className="ea-eyebrow">{sec}</p>
+              <ul className="ea-launch">{list.map((g) => <Launch key={g.group.key} g={g} index={order.get(g.group.key) ?? 0} />)}</ul>
+            </div>
+          ))}
+          {!loading && !groups.length ? <EmptyState title={tr("Немате пристап до модули")}>{tr("Побарајте пристап од администраторот.")}</EmptyState> : null}
+        </div>
+      </Section>
     </Page>
   );
 }
