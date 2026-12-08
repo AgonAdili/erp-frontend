@@ -482,11 +482,39 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--ea-brand); }
 .ea-toast-x { position: absolute; top: 6px; right: 6px; width: 20px; height: 20px; display: grid; place-items: center; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
 .ea-toast { position: relative; } .ea-toast-x svg { width: 12px; height: 12px; }
 
-/* login */
-.ea-login-head { display: grid; gap: 4px; }
-.ea-login .ea-langs button { padding: 4px 8px; border: 0; border-radius: 4px; background: none; color: var(--ea-text); font: var(--ea-fw-medium) var(--ea-fs-12)/1 var(--ea-font); cursor: pointer; }
-.ea-login .ea-langs button:hover { background: var(--ea-subtle); } .ea-login .ea-langs button[aria-current] { background: var(--ea-brand); color: var(--ea-on-brand); }
-.ea-login .btn { width: 100%; }
+/* sign in (Login.tsx): logo and languages along the top, the form in the middle, © and version at the foot.
+   40px controls as on touch screens */
+.ea-auth { --ea-control: 40px; --ea-control-sm: 32px; min-height: 100vh; min-height: 100dvh; background: var(--ea-bg); }
+.ea-auth-main { box-sizing: border-box; min-height: 100vh; min-height: 100dvh; display: grid; grid-template-rows: auto 1fr auto; gap: var(--ea-sp-6); padding: var(--ea-sp-6) var(--ea-sp-10); }
+.ea-auth-top { display: flex; align-items: center; justify-content: space-between; gap: var(--ea-sp-4); }
+.ea-auth-logo { display: block; height: 28px; width: auto; }
+.ea-auth-langs { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--ea-line); border-radius: var(--ea-r-button); background: var(--ea-surface); }
+.ea-auth-langs button { height: 26px; padding: 0 12px; border: 0; border-radius: var(--ea-r-button); background: none; color: var(--ea-text-2); font: var(--ea-fw-medium) var(--ea-fs-12)/1 var(--ea-font); cursor: pointer;
+  transition: background-color var(--ea-dur-1) var(--ea-ease), color var(--ea-dur-1) var(--ea-ease); }
+.ea-auth-langs button:hover { background: var(--ea-subtle); color: var(--ea-text); }
+.ea-auth-langs button[aria-current] { background: var(--ea-brand); color: var(--ea-on-brand); cursor: default; }
+.ea-auth-card { align-self: center; justify-self: center; width: min(100%, 360px); display: grid; gap: var(--ea-sp-6); animation: ea-auth-in var(--ea-dur-3) var(--ea-ease) both; }
+@keyframes ea-auth-in { from { opacity: 0; transform: translateY(8px); } }
+.ea-auth-head { display: grid; gap: var(--ea-sp-2); text-align: center; }
+.ea-auth-step { margin: 0; color: var(--ea-text-3); font: var(--ea-fw-regular) var(--ea-fs-12)/1 var(--ea-font-mono); letter-spacing: var(--ea-ls-label); text-transform: uppercase; }
+.ea-auth-title { margin: 0; font: var(--ea-fw-regular) var(--ea-fs-32)/1.15 var(--ea-font); letter-spacing: var(--ea-ls-display); }
+.ea-auth-lead { margin: 0; color: var(--ea-text-2); }
+.ea-auth-form { display: grid; gap: var(--ea-sp-4); }
+.ea-auth-form .ea-field { min-width: 0; }
+.ea-auth-form .form-label { font-size: var(--ea-fs-14); color: var(--ea-text); }
+.ea-auth-form .form-control { height: var(--ea-control); padding: 0 var(--ea-sp-3); font-size: var(--ea-fs-14); }
+.ea-auth-form .form-control[readonly] { color: var(--ea-text-2); }
+.ea-auth-form .password-field .reveal { right: 4px; }
+.ea-auth-caps { color: var(--ea-caution); font-size: var(--ea-fs-12); font-weight: var(--ea-fw-medium); }
+.ea-auth-form .ea-auth-otp { height: 56px; padding: 0 0 0 .5em; font: var(--ea-fw-regular) var(--ea-fs-26)/1 var(--ea-font-mono); letter-spacing: .5em; text-align: center; font-variant-numeric: tabular-nums; }
+.ea-auth-submit { width: 100%; margin-top: var(--ea-sp-2); }
+.ea-auth-back { justify-self: center; }
+.ea-auth-help { margin: 0; text-align: center; color: var(--ea-text-2); font-size: var(--ea-fs-12); }
+.ea-auth-foot { margin: 0; display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--ea-sp-2) var(--ea-sp-4); color: var(--ea-text-3); font: var(--ea-fw-regular) var(--ea-fs-12)/1.5 var(--ea-font-mono); }
+
+@media (max-width: 480px) {
+  .ea-auth-main { padding: var(--ea-sp-4); } .ea-auth-logo { height: 24px; } .ea-auth-title { font-size: var(--ea-fs-26); }
+}
 
 /* phones: the bottom nav covers 60px */
 @media (max-width: 640px) { .ea-main { padding-bottom: calc(var(--ea-page-pad) + 60px); } .ea-top-me-t, .ea-top-new, .ea-top-entity-t { display: none; } }
