@@ -185,7 +185,7 @@ export function ResourceForm({
   const shown = useMemo(() => meta.fields.filter((f) => f.read_only && behaviour?.show?.includes(f.name)), [meta, behaviour]);
   const [values, setValues] = useState<Record<string, unknown>>(() => {
     const start: Values = { ...initialValues(fields, row), ...initialValues(shown, row) };
-    const ctx0: FormContext = { creating, row, data: {}, touched: new Set(Object.keys(defaults ?? {})) };
+    const ctx0: FormContext = { creating, row, data: {}, touched: new Set(Object.keys(defaults ?? {})), linked: new Set(Object.keys(defaults ?? {})) };
     const first = { ...start, ...(creating ? behaviour?.defaults?.(ctx0) : undefined), ...defaults };
     return { ...first, ...(behaviour?.derive?.(first, [], ctx0) ?? {}) };
   });
@@ -212,7 +212,8 @@ export function ResourceForm({
   const lookups = behaviour?.lookups ?? [];
   // look-ups may use what other look-ups returned on the previous render (a work order's date for a conflict check)
   const lastData = useRef<Record<string, unknown>>({});
-  const baseCtx: FormContext = { creating, row, data: lastData.current, touched };
+  const linked = useMemo(() => new Set(Object.keys(defaults ?? {})), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const baseCtx: FormContext = { creating, row, data: lastData.current, touched, linked };
   const lookupKeys = lookups.map((l) => {
     const url = l.url(values, baseCtx);
     return url ? { url, query: l.query?.(values, baseCtx) } : null;
@@ -349,16 +350,18 @@ export function ResourceForm({
   const hasRequired = fields.some((f) => visible(f) && f.required && !f.nullable);
 
   const hints = behaviour?.hints?.(values, ctx) ?? {};
+  const widths = (typeof behaviour?.widths === "function" ? behaviour.widths(values, ctx) : behaviour?.widths) ?? {};
   const virtuals = new Map((behaviour?.virtual ?? []).map((v) => [v.name, v]));
 
   const renderField = (f0: FieldMeta): ReactNode => {
     if (behaviour?.hidden?.(f0.name, values, ctx)) return null;
     const mustFill = Boolean(behaviour?.required?.(f0.name, values, ctx));
     // a choice list from the form (a text field becomes a picker of server values, e.g. BOQ positions)
-    const narrowed = f0.type === "choice" || f0.type === "string" ? behaviour?.choices?.(f0.name, values, ctx) : undefined;
+    const narrowed = f0.type === "choice" || f0.type === "string" || f0.type === "fk" ? behaviour?.choices?.(f0.name, values, ctx) : undefined;
     // descriptions of the options, from the form (a copy: the field metadata is shared)
     const decorate = behaviour?.options?.[f0.name];
-    const f: FieldMeta = behaviour?.labels?.[f0.name] || behaviour?.help?.[f0.name] || mustFill || narrowed || decorate
+    // help "" from the form removes the server's description
+    const f: FieldMeta = behaviour?.labels?.[f0.name] || behaviour?.help?.[f0.name] !== undefined || mustFill || narrowed || decorate
       ? { ...f0, label: behaviour?.labels?.[f0.name] ?? f0.label, help_text: behaviour?.help?.[f0.name] ?? f0.help_text,
         required: f0.required || mustFill, nullable: mustFill ? false : f0.nullable,
         choices: (narrowed ?? f0.choices)?.map((c) => (decorate ? { ...c, ...decorate[String(c.value)] } : c)),
@@ -375,10 +378,12 @@ export function ResourceForm({
       const raw = virtual.compute(values, ctx);
       const text = raw === null || raw === undefined || raw === ""
         ? "" : `${typeof raw === "number" ? formatNumber(raw, virtual.places ?? 2) : String(raw)}${virtual.suffix ? ` ${virtual.suffix}` : ""}`;
+      const numeric = (virtual.type ?? "decimal") === "decimal" || virtual.type === "integer";
       return (
-        <div key={f.name} className={compact ? "w-6" : widthOf(f)}>
+        <div key={f.name} className={widths[f.name] ?? (compact ? "w-6" : widthOf(f))}>
           <Field label={f.label} help={helpNode} htmlFor={id}>
-            <input id={id} className="form-control num" readOnly tabIndex={-1} value={text} />
+            <input id={id} className={`form-control${numeric ? " num" : ""}`} readOnly tabIndex={-1} value={text}
+              placeholder={virtual.placeholder} />
           </Field>
         </div>
       );
@@ -438,10 +443,12 @@ export function ResourceForm({
         initialLabel={row ? (row[`${f.name}_label`] as string | undefined) : undefined}
         filters={{ ...dependentFilters(f, values, activeEntity ?? session?.access?.default_entity_id), ...behaviour?.filters?.(f.name, values, ctx) }}
         disabled={locked?.includes(f.name) || behaviour?.disabled?.(f.name, values, ctx)}
-        onChange={(v, picked) => change(f, v, picked)} />
+        placeholder={behaviour?.placeholders?.(f.name, values, ctx)}
+        // a link field offered as a list sends its id as a number, as the picker does
+        onChange={(v, picked) => change(f, f0.type === "fk" && narrowed && v !== null && v !== "" ? Number(v) : v, picked)} />
     );
     return (
-      <div key={f.name} className={behaviour?.widths?.[f.name] ?? (compact ? (["text", "json", "m2m", "file", "upload"].includes(f.type) ? "w-12" : "w-6") : widthOf(f))}>
+      <div key={f.name} className={widths[f.name] ?? (compact ? (["text", "json", "m2m", "file", "upload"].includes(f.type) ? "w-12" : "w-6") : widthOf(f))}>
         {f.type === "boolean" ? (
           // an empty label line and a row as tall as an input: the switch sits level with the inputs beside it,
           // its help text below, in a page or a dialog alike
@@ -463,7 +470,7 @@ export function ResourceForm({
   const avatarField = behaviour?.avatar ? fields.find((f) => f.name === behaviour.avatar!.field) : undefined;
   const header = [...fields, ...shown, ...(behaviour?.virtual ?? []).map(virtualMeta)]
     .filter((f) => f.type !== "rows" && !f.hidden && !hide.has(f.name) && f !== avatarField);
-  const nested = fields.filter((f) => f.type === "rows" && !f.hidden && !hide.has(f.name));
+  const nested = fields.filter((f) => f.type === "rows" && !f.hidden && !hide.has(f.name) && !behaviour?.hidden?.(f.name, values, ctx));
   let sections: [string, FieldMeta[], ReactNode?][];
   let useSections: boolean;
   if (behaviour?.sections) {
@@ -473,7 +480,8 @@ export function ResourceForm({
     sections = behaviour.sections.map((s) => [s.title, s.fields.map((x) => byName.get(x)).filter(Boolean) as FieldMeta[], s.note] as [string, FieldMeta[], ReactNode?]);
     const rest = header.filter((f) => !placed.has(f.name));
     if (rest.length) sections.push([tr("Останати податоци"), rest]);
-    sections = sections.filter(([, l]) => l.some((f) => !behaviour.hidden?.(f.name, values, ctx)));
+    const withPanel = new Set((behaviour.panels ?? []).map((p) => p.after));
+    sections = sections.filter(([title, l]) => withPanel.has(title) || l.some((f) => !behaviour.hidden?.(f.name, values, ctx)));
     useSections = sections.length > 1;
   } else {
     // required fields first, then the rest
@@ -514,7 +522,7 @@ export function ResourceForm({
         <section key={title} className="form-section" aria-label={useSections ? title : undefined}>
           {useSections ? <h3 className="section-title">{title}</h3> : null}
           {note ? <p className="small muted">{note}</p> : null}
-          <div className="form-grid">{list.map(renderField)}</div>
+          {list.some((f) => !behaviour?.hidden?.(f.name, values, ctx)) ? <div className="form-grid">{list.map(renderField)}</div> : null}
           {panelsAfter(title)}
         </section>
       ))}
@@ -531,7 +539,7 @@ export function ResourceForm({
         {!compact ? <span className="xs muted" style={{ marginLeft: dirty ? 8 : 0 }}><Kbd>Ctrl</Kbd> <Kbd>S</Kbd></span> : null}
         <span className="spacer" />
         <Button onClick={() => (onCancel ? onCancel() : navigate(-1))}>{t.cancel}</Button>
-        <Button type="submit" variant="primary" busy={pending}>{submitLabel ?? (creating ? t.save : t.saveChanges)}</Button>
+        <Button type="submit" variant="primary" busy={pending}>{submitLabel ?? behaviour?.submitLabel?.(ctx) ?? (creating ? t.save : t.saveChanges)}</Button>
       </div>
     </form>
   );

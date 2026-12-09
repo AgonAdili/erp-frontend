@@ -150,7 +150,7 @@ export interface ResourceMeta {
   module: string;
   endpoint: string;
   resources: string[];
-  permissions: { view: boolean; add: boolean; edit: boolean; delete: boolean };
+  permissions: { view: boolean; add: boolean; edit: boolean; delete: boolean; /** files may be attached (the edit code, even on a read-only record) */ attach?: boolean };
   fields: FieldMeta[];
   columns: ColumnMeta[];
   filters: FilterMeta[];

@@ -17,6 +17,28 @@ export function Figures({ items, cols = 3 }: { items: [ReactNode, ReactNode, str
   );
 }
 
+/** Figures as a hairline grid of equal cells, row by row: the first row the headline figures (larger), each later row
+ * under its own caption. Zero values are quieter, so what happened in the month stands out. */
+export function FigureGrid({ rows }: { rows: { caption?: ReactNode; items: [ReactNode, ReactNode, string?, boolean?][] }[] }) {
+  return (
+    <div className="ea-figgrid" aria-live="polite">
+      {rows.map((row, r) => (
+        <div key={r} className={`ea-figgrid-row${r === 0 ? " is-head" : ""}`}>
+          {row.caption ? <p className="ea-figgrid-cap">{row.caption}</p> : null}
+          <dl style={{ ["--n" as string]: row.items.length }}>
+            {row.items.map(([label, value, tone, zero], i) => (
+              <div key={i} className={zero ? "is-zero" : undefined}>
+                <dt>{label}</dt>
+                <dd className={`num${tone ? ` tone-${tone}` : ""}`}>{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export const mkd = (x: number) => `${formatMoney(x)} MKD`;
 
 /** Parts, VAT at the given rate and the total (maintenance and tyre forms). */

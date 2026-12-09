@@ -62,7 +62,6 @@ export const CHILDREN: Record<string, ChildSpec[]> = {
     { path: "projects/certificates", fk: "project", label: tr("Ситуации") },
     { path: "budget/costs", fk: "project", label: tr("Рачни трошоци") },
   ],
-  "projects.boqs": [{ path: "projects/boq-items", fk: "boq", label: tr("Ставки") }],
   "projects.certificates": [{ path: "projects/certificate-items", fk: "certificate", label: tr("Ставки") }],
   "projects.diary_books": [{ path: "projects/diary-entries", fk: "book", label: tr("Записи во дневникот") }],
   "projects.measurement_books": [{ path: "projects/measurement-pages", fk: "book", label: tr("Страни") }],
@@ -155,7 +154,6 @@ interface BoqData { boq: Row | null; rows: (Row & { depth: number })[]; total: s
 
 function ProjectOverview({ meta, row }: { meta: ResourceMeta; row: Row }) {
   const q = useQuery({ queryKey: ["project-overview", row.id, row.version], queryFn: () => api.get<ProjectOverviewData>(`${meta.endpoint}${row.id}/overview/`) });
-  const boq = useQuery({ queryKey: ["project-boq", row.id, row.version], queryFn: () => api.get<BoqData>(`${meta.endpoint}${row.id}/boq/`) });
   if (q.isLoading) return <SkeletonPanel />;
   if (q.error) return <ErrorState error={q.error} compact />;
   const d = q.data!;
@@ -200,7 +198,6 @@ function ProjectOverview({ meta, row }: { meta: ResourceMeta; row: Row }) {
           ))}
         </div>
       ) : null}
-      {boq.isLoading ? <SkeletonPanel /> : <ProjectBoq meta={meta} row={row} boqId={boq.data?.boq?.id as number | undefined} onCreated={() => void boq.refetch()} />}
     </div>
   );
 }
@@ -210,6 +207,19 @@ function OfferBoq({ meta, row }: { meta: ResourceMeta; row: Row }) {
   return <BoqEditor config={{ endpoint: "/offers/boq-rows/", link: "predmer", linkId: row.id as number, withCost: true,
     canEdit: meta.permissions.edit, title: tr("Предмер на понудата") }} />;
 }
+
+/** The project's Предмер tab: only its BOQ, edited in place. */
+function ProjectBoqTab({ meta, row }: { meta: ResourceMeta; row: Row }) {
+  const boq = useQuery({ queryKey: ["project-boq", row.id], queryFn: () => api.get<BoqData>(`${meta.endpoint}${row.id}/boq/`) });
+  if (boq.isLoading) return <SkeletonPanel />;
+  if (boq.error) return <ErrorState error={boq.error} onRetry={() => void boq.refetch()} />;
+  return <ProjectBoq meta={meta} row={row} boqId={boq.data?.boq?.id as number | undefined} onCreated={() => void boq.refetch()} />;
+}
+
+/** Tabs of their own on a record's page, after Details (a project's Предмер). */
+export const TABS: Record<string, { key: string; label: string; render: Extension }[]> = {
+  "master_data.projects": [{ key: "boq", label: tr("Предмер"), render: ProjectBoqTab }],
+};
 
 /** The project's BOQ edited in place; a project without one gets it with the first click. */
 function ProjectBoq({ meta, row, boqId, onCreated }: { meta: ResourceMeta; row: Row; boqId?: number; onCreated: () => void }) {
@@ -227,7 +237,15 @@ function ProjectBoq({ meta, row, boqId, onCreated }: { meta: ResourceMeta; row: 
       </Panel>
     );
   }
-  return <BoqEditor config={{ endpoint: "/projects/boq-items/", link: "boq", linkId: boqId, parentField: "parent", versioned: true, canEdit }} />;
+  return <BoqEditor config={{ endpoint: "/projects/boq-items/", link: "boq", linkId: boqId, parentField: "parent", versioned: true, canEdit,
+    boq: { id: boqId, projectId: row.id as number, projectName: String(row.name ?? "") } }} />;
+}
+
+/** A BOQ opened from the list of BOQs: the same editor as on its project. */
+function BoqRecord({ meta, row }: { meta: ResourceMeta; row: Row }) {
+  const projectId = typeof row.project === "object" && row.project ? (row.project as { id: number }).id : Number(row.project);
+  return <BoqEditor config={{ endpoint: "/projects/boq-items/", link: "boq", linkId: row.id as number, parentField: "parent", versioned: true,
+    canEdit: meta.permissions.edit, boq: { id: row.id as number, projectId, projectName: String(row.project_label ?? "") } }} />;
 }
 
 // ── partner: approvals and transaction gates ────────────────────────────────
@@ -427,10 +445,11 @@ export const CUSTOM: Record<string, Extension> = {
   "hr.payroll": PayrollPanels,
   "hr.mpin": MpinDetail,
   "offers.boqs": OfferBoq,
+  "projects.boqs": BoqRecord,
   "master_data.projects": ProjectOverview,
   "partners.partners": PartnerOverview,
   "accounting.asset_stocktake": StocktakeSummary,
 };
 
 /** Panels shown above the record's fields (they are what people open the record for). */
-export const PANELS_FIRST = new Set(["master_data.projects", "offers.boqs", "budget.budgets", "partners.partners", "accounting.asset_stocktake", "hr.payroll"]);
+export const PANELS_FIRST = new Set(["master_data.projects", "offers.boqs", "projects.boqs", "budget.budgets", "partners.partners", "accounting.asset_stocktake", "hr.payroll"]);

@@ -60,7 +60,7 @@ export const NAV_RAW: NavGroup[] = [
       { to: "/projects", label: tr("Преглед"), overview: true },
       { to: "/budget/portfolio", label: tr("Буџет по проекти"), code: "finance.budget.view" },
     ],
-    primary: ["projects/projects", "projects/boqs", "projects/certificates", "projects/diary-books", "projects/measurement-books",
+    primary: ["projects/projects", "projects/certificates", "projects/diary-books", "projects/measurement-books",
       "budget/budgets", "budget/costs"],
   },
   {
@@ -142,7 +142,8 @@ const ORDER = ["projects", "workorders", "inventory", "fleet", "people", "offers
 export const NAV: NavGroup[] = ORDER.map((k) => NAV_RAW.find((g) => g.key === k)!);
 
 /** Resources that have their own screen and are not listed in the navigation. */
-export const HIDDEN_ROUTES = new Set(["workflow/inbox", "workflow/notifications"]);
+// a project's Предмер is entered on the project itself (the reference has no list of them)
+export const HIDDEN_ROUTES = new Set(["workflow/inbox", "workflow/notifications", "projects/boqs"]);
 
 /** Old dashboard URLs → new overview routes. */
 export const REDIRECTS: Record<string, string> = {

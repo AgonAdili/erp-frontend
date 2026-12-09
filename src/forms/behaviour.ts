@@ -17,6 +17,8 @@ export interface FormContext {
   data: Record<string, unknown>;
   /** Fields the person (or a link default) has set in this form. */
   touched: ReadonlySet<string>;
+  /** Fields set by the page that opened the form (the book a page is added to); empty when opened on its own. */
+  linked?: ReadonlySet<string>;
   /** Set values from a panel (a map pin, a button); the rules run as for a person's change. */
   set?: (patch: Patch) => void;
 }
@@ -46,6 +48,8 @@ export interface VirtualField {
   suffix?: string;
   compute: (values: Values, ctx: FormContext) => unknown;
   help?: string;
+  /** Shown while there is no value (e.g. "—"). */
+  placeholder?: string;
 }
 
 export interface Section {
@@ -53,6 +57,8 @@ export interface Section {
   fields: string[];
   note?: ReactNode;
 }
+
+export type Width = "w-3" | "w-4" | "w-6" | "w-8" | "w-12";
 
 export interface FormBehaviour {
   /** Fields grouped by topic, in order; fields not listed follow in a last section. */
@@ -70,17 +76,24 @@ export interface FormBehaviour {
   /** Shown with a required mark (the server decides). */
   required?: (name: string, values: Values, ctx: FormContext) => boolean;
   hints?: (values: Values, ctx: FormContext) => Record<string, Hint | undefined>;
-  /** Options of a choice field narrowed by the form (undefined = all). */
+  /** Options of a choice field narrowed by the form (undefined = all); for a text or link field, a list to pick
+   * from (a plain select). */
   choices?: (name: string, values: Values, ctx: FormContext) => Choice[] | undefined;
   /** Extra list filters for related pickers. */
   filters?: (name: string, values: Values, ctx: FormContext) => Query | undefined;
   labels?: Record<string, string>;
+  /** Help under a field instead of the server's; "" shows none. */
   help?: Record<string, string>;
   /** Width of a field in the form grid, in a page and in a dialog alike (otherwise chosen by its type). */
-  widths?: Record<string, "w-3" | "w-6" | "w-8" | "w-12">;
+  widths?: Record<string, Width> | ((values: Values, ctx: FormContext) => Record<string, Width>);
+  /** Text shown in an empty field (the empty option of a select). */
+  placeholders?: (name: string, values: Values, ctx: FormContext) => string | undefined;
+  /** The save button's wording (otherwise Save / Save changes). */
+  submitLabel?: (ctx: FormContext) => string;
   /** A description per option of a choice field (its tooltip): field → option value → {hint}. */
   options?: Record<string, Record<string, Pick<Choice, "hint">>>;
-  /** Panels placed after a section (by title) or at the end of the form. */
+  /** Panels placed after a section (by title) or at the end of the form; a section with a panel is shown even when
+   * all its fields are hidden (a section that is only the panel). */
   panels?: { after?: string; render: (values: Values, ctx: FormContext) => ReactNode }[];
   /** A photo shown first in the form as a round picture; name = whose (initials until uploaded). */
   avatar?: { field: string; name: (values: Values) => string };

@@ -25,7 +25,7 @@ import { displayValue, formatDate, formatDateTime, formatMoney, formatRelative }
 import { routeFor, useDelete, useInvalidateResource, useRecord } from "@/meta/hooks";
 
 import { ActionButton, actionApplies, actionKind } from "./actions";
-import { CHILDREN, ChildTable, CUSTOM, HANDLED_ROWS, PANELS_FIRST } from "./extensions";
+import { CHILDREN, ChildTable, CUSTOM, HANDLED_ROWS, PANELS_FIRST, TABS } from "./extensions";
 import { MapPicker } from "@/forms/MapPicker";
 import { AvatarImage } from "@/forms/Avatar";
 import { FORM_BEHAVIOURS } from "@/forms";
@@ -439,6 +439,7 @@ export function ResourceDetail({ meta, id, variant = "page", edit = false }: {
   }, [record.error]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const childSpecs = useMemo(() => CHILDREN[meta.key] ?? [], [meta.key]);
+  const ownTabs = TABS[meta.key] ?? [];
   const attachments = useQuery({
     queryKey: ["attachments", `/records/${meta.model}/${id}/attachments/`],
     queryFn: () => api.get<AttachmentRow[]>(`/records/${meta.model}/${id}/attachments/`),
@@ -520,6 +521,7 @@ export function ResourceDetail({ meta, id, variant = "page", edit = false }: {
 
   const tabs = [
     { key: "details", label: t.details },
+    ...ownTabs.map((x) => ({ key: `own:${x.key}`, label: x.label })),
     ...childSpecs.map((s) => ({ key: `child:${s.path}`, label: s.label })),
     { key: "activity", label: t.activity },
     { key: "attachments", label: t.attachments, count: attachments.data?.length || undefined },
@@ -551,9 +553,14 @@ export function ResourceDetail({ meta, id, variant = "page", edit = false }: {
           </div>
           <div className="detail-side">
             <SideFacts meta={meta} row={row} />
-            {childSpecs.length ? (
+            {childSpecs.length || ownTabs.length ? (
               <Panel title={tr("Поврзани записи")}>
                 <div className="stack-sm">
+                  {ownTabs.map((x) => (
+                    <button key={x.key} type="button" className="btn btn-ghost" style={{ justifyContent: "space-between" }} onClick={() => setTab(`own:${x.key}`)}>
+                      {x.label}<ChevronRight aria-hidden />
+                    </button>
+                  ))}
                   {childSpecs.map((s) => (
                     <button key={s.path} type="button" className="btn btn-ghost" style={{ justifyContent: "space-between" }} onClick={() => setTab(`child:${s.path}`)}>
                       {s.label}<ChevronRight aria-hidden />
@@ -565,11 +572,12 @@ export function ResourceDetail({ meta, id, variant = "page", edit = false }: {
           </div>
         </div>
       ) : null}
+      {ownTabs.filter((x) => tab === `own:${x.key}`).map((x) => <x.render key={x.key} meta={meta} row={row} />)}
       {tab.startsWith("child:") ? (
         <ChildTable spec={childSpecs.find((s) => `child:${s.path}` === tab)!} parent={row} />
       ) : null}
       {tab === "activity" ? <Panel><Activity meta={meta} row={row} /></Panel> : null}
-      {tab === "attachments" ? <Panel><Attachments meta={meta} row={row} canEdit={meta.permissions.edit || can("*")} /></Panel> : null}
+      {tab === "attachments" ? <Panel><Attachments meta={meta} row={row} canEdit={(meta.permissions.attach ?? meta.permissions.edit) || can("*")} /></Panel> : null}
     </div>
   );
 }

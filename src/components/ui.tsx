@@ -356,6 +356,12 @@ export function Panel({ title, sub, actions, children, flush, foot, className, i
 
 // ── dialog & drawer ───────────────────────────────────────────────────────────
 
+/** Esc in an open list or calendar closes that, not the dialog around it (the dialog hears Esc first). */
+function keepOpenForPicker(e: KeyboardEvent) {
+  const target = e.target as HTMLElement | null;
+  if (target?.closest?.("[aria-expanded='true'], .ea-dp, .combo-list")) e.preventDefault();
+}
+
 export function Modal({ title, description, onClose, children, footer, size, eyebrow, className }: {
   title: ReactNode; description?: ReactNode; onClose: () => void; children?: ReactNode; footer?: ReactNode;
   size?: "sm" | "lg"; eyebrow?: ReactNode; className?: string;
@@ -365,6 +371,7 @@ export function Modal({ title, description, onClose, children, footer, size, eye
       <Dialog.Portal>
         <Dialog.Overlay className="overlay" />
         <Dialog.Content className={`dialog${size ? ` ${size}` : ""}${className ? ` ${className}` : ""}`} aria-describedby={description ? undefined : undefined}
+          onEscapeKeyDown={keepOpenForPicker}
           onOpenAutoFocus={(e) => {
             // focus the first field, not the close button
             const first = (e.currentTarget as HTMLElement | null)?.querySelector<HTMLElement>(".dialog-body input, .dialog-body select, .dialog-body textarea");
@@ -393,7 +400,7 @@ export function Drawer({ title, onClose, children, actions, narrow }: {
     <Dialog.Root open onOpenChange={(open) => { if (!open) onClose(); }}>
       <Dialog.Portal>
         <Dialog.Overlay className="overlay" />
-        <Dialog.Content className={`drawer${narrow ? " narrow" : ""}`} onOpenAutoFocus={(e) => e.preventDefault()}>
+        <Dialog.Content className={`drawer${narrow ? " narrow" : ""}`} onOpenAutoFocus={(e) => e.preventDefault()} onEscapeKeyDown={keepOpenForPicker}>
           <div className="drawer-head">
             <Dialog.Title asChild><h2 className="truncate">{title}</h2></Dialog.Title>
             <Dialog.Description className="sr-only">{title}</Dialog.Description>

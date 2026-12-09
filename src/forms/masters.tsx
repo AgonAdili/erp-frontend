@@ -67,7 +67,29 @@ const user: FormBehaviour = {
 };
 
 const project: FormBehaviour = {
+  // by topic, every row full: the project; who takes part (partner beside the name as written); the contract and its
+  // money; the dates and the annex; the signed documents; the place with its map
+  sections: [
+    { title: tr("Проект"), fields: ["name", "project_code", "status", "role", "cost_center", "cost_center_code", "legal_entity"] },
+    { title: tr("Учесници"), fields: ["customer", "investor", "main_contractor_partner", "main_contractor", "supervisor_partner",
+      "supervisor_name", "supervisor_company"] },
+    { title: tr("Договор"), fields: ["contract_number", "contract_signed_date", "contract_value", "client_contract_number",
+      "client_contract_date", "bank", "retention_type", "retention_percentage"] },
+    { title: tr("Рокови и анекс"), fields: ["start_date", "contract_deadline", "finish_date", "annex_value", "annex_deadline"] },
+    { title: tr("Документи"), fields: ["contract", "annex_contract"] },
+    { title: tr("Локација"), fields: ["location", "gps_lat", "gps_lng"] },
+  ],
+  widths: {
+    name: "w-6", project_code: "w-3", status: "w-3", role: "w-4", cost_center: "w-4", cost_center_code: "w-4",
+    customer: "w-6", investor: "w-6", main_contractor_partner: "w-6", main_contractor: "w-6",
+    supervisor_partner: "w-4", supervisor_name: "w-4", supervisor_company: "w-4",
+    contract_number: "w-4", contract_signed_date: "w-4", contract_value: "w-4",
+    client_contract_number: "w-4", client_contract_date: "w-4", bank: "w-4", retention_type: "w-6", retention_percentage: "w-6",
+    start_date: "w-4", contract_deadline: "w-4", finish_date: "w-4", annex_value: "w-6", annex_deadline: "w-6",
+    contract: "w-6", annex_contract: "w-6", location: "w-6", gps_lat: "w-3", gps_lng: "w-3",
+  },
   panels: [{
+    after: tr("Локација"),
     render: (v, ctx) => (
       <MapPicker lat={v.gps_lat} lng={v.gps_lng} onPick={(la, lo, place) =>
         ctx.set?.({ gps_lat: la.toFixed(6), gps_lng: lo.toFixed(6), ...(place && !v.location ? { location: place } : {}) })} />

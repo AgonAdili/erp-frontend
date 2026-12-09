@@ -1,15 +1,15 @@
 /** Inputs chosen by field metadata type, plus the related-record and file pickers. Dates show and accept
- * dd.mm.yyyy (never the browser's date picker); amounts are right-aligned and formatted on leaving the field
+ * dd.mm.yyyy and are picked on EACore's own calendar (never the browser's date picker); amounts are right-aligned and formatted on leaving the field
  * (branding_rules/03 "Fields", 07 §5). */
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
-import { FileText, Paperclip, Upload, X } from "@/components/icons";
+import { Calendar, ChevronLeft, ChevronRight, FileText, Paperclip, Upload, X } from "@/components/icons";
 
 import { api, type Query } from "@/api/client";
 import type { FieldMeta, Page, RelatedRef, Row } from "@/api/types";
 import { MONTHS, t } from "@/i18n/mk";
-import { formatNumber } from "@/lib/format";
+import { formatNumber, isoLocal } from "@/lib/format";
 
 import { Switch } from "./ui";
 import { tr } from "@/i18n";
@@ -62,30 +62,186 @@ export function DateInput({ value, onChange, id, invalid, disabled, withTime, cl
 }) {
   const [text, setText] = useState(() => showDate(value, withTime));
   const [bad, setBad] = useState(false);
+  const [open, setOpen] = useState<false | "pointer" | "keyboard">(false);
   const focused = useRef(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const calRef = useRef<HTMLDivElement>(null);
+  const calId = useId();
+  const floating = useFloatingList(Boolean(open) && !disabled, wrapRef, CALENDAR_BOX);
   useEffect(() => {
     if (!focused.current) setText(showDate(value, withTime));
   }, [value, withTime]);
+  useEffect(() => {
+    if (!open) return;
+    const onDoc = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (wrapRef.current?.contains(target) || calRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+    document.addEventListener("mousedown", onDoc);
+    return () => document.removeEventListener("mousedown", onDoc);
+  }, [open]);
+
+  const typed = parseDate(text, withTime);
+  const selected = (typed ?? (typeof value === "string" ? value : ""))?.slice(0, 10) || null;
+  const close = (refocus = true) => { setOpen(false); if (refocus) inputRef.current?.focus(); };
+  const pick = (day: string | null) => {
+    if (!day) { setText(""); setBad(false); onChange(null); close(); return; }
+    // with a time: keep the one already there, else the current time to five minutes
+    let iso = day;
+    if (withTime) {
+      const kept = /T(\d{2}:\d{2})/.exec(typed ?? String(value ?? ""))?.[1];
+      const now = new Date();
+      iso = `${day}T${kept ?? `${pad(now.getHours())}:${pad(Math.floor(now.getMinutes() / 5) * 5)}`}`;
+    }
+    setText(showDate(iso, withTime));
+    setBad(false);
+    onChange(iso);
+    close();
+  };
+
   return (
-    <input id={id} className={`form-control${invalid || bad ? " invalid" : ""}${className ? ` ${className}` : ""}`} inputMode="numeric"
-      autoComplete="off" spellCheck={false} placeholder={withTime ? tr("дд.мм.гггг чч:мм") : t.dateFormat} value={text} disabled={disabled}
-      aria-invalid={invalid || bad || undefined} {...rest}
-      onFocus={() => { focused.current = true; }}
-      onChange={(e) => {
-        const grew = e.target.value.length > text.length;
-        const next = grew ? autoFormat(e.target.value, Boolean(withTime)) : e.target.value;
-        setText(next);
-        setBad(false);
-        if (!next.trim()) onChange(null);
-        else { const iso = parseDate(next, withTime); if (iso) onChange(iso); }
-      }}
-      onBlur={() => {
-        focused.current = false;
-        const s = text.trim();
-        if (!s) { setBad(false); return; }
-        const iso = parseDate(s, withTime);
-        if (iso) { setText(showDate(iso, withTime)); setBad(false); } else setBad(true);
-      }} />
+    <div className="date-field" ref={wrapRef}>
+      <input ref={inputRef} id={id} className={`form-control${invalid || bad ? " invalid" : ""}${className ? ` ${className}` : ""}`}
+        inputMode="numeric" autoComplete="off" spellCheck={false} placeholder={withTime ? tr("дд.мм.гггг чч:мм") : t.dateFormat} value={text}
+        disabled={disabled} aria-invalid={invalid || bad || undefined} aria-haspopup="dialog" aria-expanded={Boolean(open)}
+        aria-controls={open ? calId : undefined} {...rest}
+        onFocus={() => { focused.current = true; }}
+        onClick={() => { if (!open) setOpen("pointer"); }}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown" && (e.altKey || !open)) { setOpen("keyboard"); e.preventDefault(); }
+          else if (e.key === "ArrowDown" && open) { calRef.current?.querySelector<HTMLElement>("[tabindex='0']")?.focus(); e.preventDefault(); }
+          else if (e.key === "Escape" && open) { setOpen(false); e.stopPropagation(); }
+          else if (e.key === "Tab" || e.key === "Enter") setOpen(false);
+        }}
+        onChange={(e) => {
+          const grew = e.target.value.length > text.length;
+          const next = grew ? autoFormat(e.target.value, Boolean(withTime)) : e.target.value;
+          setText(next);
+          setBad(false);
+          if (!next.trim()) onChange(null);
+          else { const iso = parseDate(next, withTime); if (iso) onChange(iso); }
+        }}
+        onBlur={() => {
+          focused.current = false;
+          const s = text.trim();
+          if (!s) { setBad(false); return; }
+          const iso = parseDate(s, withTime);
+          if (iso) { setText(showDate(iso, withTime)); setBad(false); } else setBad(true);
+        }} />
+      {!disabled ? (
+        <button type="button" className="date-btn" tabIndex={-1} aria-label={tr("Избери датум")} aria-expanded={Boolean(open)}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => { if (open) setOpen(false); else { inputRef.current?.focus(); setOpen("keyboard"); } }}>
+          <Calendar aria-hidden />
+        </button>
+      ) : null}
+      {open && floating ? createPortal(
+        <CalendarPanel id={calId} panelRef={calRef} style={floating.style} selected={selected} focusOnOpen={open === "keyboard"}
+          onPick={pick} onClose={() => close()} />,
+        floating.host,
+      ) : null}
+    </div>
+  );
+}
+
+const CALENDAR_BOX = { width: 304, height: 360 } as const;
+const WEEKDAYS_SHORT = [tr("пон"), tr("вто"), tr("сре"), tr("чет"), tr("пет"), tr("саб"), tr("нед")];
+
+function addDaysIso(iso: string, days: number): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  return isoLocal(new Date(y, m - 1, d + days));
+}
+function addMonthsIso(iso: string, months: number): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  const last = new Date(y, m - 1 + months + 1, 0).getDate();
+  return isoLocal(new Date(y, m - 1 + months, Math.min(d, last)));
+}
+
+/** A month of days, Monday first: arrows move a day or a week, Page Up / Down a month (with Shift a year), Home / End
+ * the week's ends, Enter picks, Esc closes. Month and year are chosen from lists for far dates (a birth date). */
+function CalendarPanel({ id, panelRef, style, selected, focusOnOpen, onPick, onClose }: {
+  id: string; panelRef: RefObject<HTMLDivElement | null>; style: CSSProperties; selected: string | null; focusOnOpen: boolean;
+  onPick: (iso: string | null) => void; onClose: () => void;
+}) {
+  const today = isoLocal(new Date());
+  const [cursor, setCursor] = useState(selected ?? today);
+  const moved = useRef(focusOnOpen);
+  // a date typed while the calendar is open: show its month
+  useEffect(() => { if (selected) setCursor(selected); }, [selected]);
+  useEffect(() => {
+    if (!moved.current) return;
+    panelRef.current?.querySelector<HTMLElement>("[tabindex='0']")?.focus();
+  }, [cursor, panelRef]);
+
+  const [cy, cm] = cursor.split("-").map(Number);
+  const first = new Date(cy, cm - 1, 1);
+  const start = isoLocal(new Date(cy, cm - 1, 1 - ((first.getDay() + 6) % 7)));
+  const days = Array.from({ length: 42 }, (_, i) => addDaysIso(start, i));
+  const thisYear = new Date().getFullYear();
+  const years: number[] = [];
+  for (let y = Math.min(1930, cy); y <= Math.max(thisYear + 10, cy); y += 1) years.push(y);
+  const go = (iso: string) => { moved.current = true; setCursor(iso); };
+  const goMonth = (y: number, m: number) => {
+    const last = new Date(y, m, 0).getDate();
+    setCursor(`${y}-${pad(m)}-${pad(Math.min(Number(cursor.slice(8, 10)), last))}`);
+  };
+
+  const onKey = (e: React.KeyboardEvent) => {
+    const step: Record<string, () => string> = {
+      ArrowLeft: () => addDaysIso(cursor, -1), ArrowRight: () => addDaysIso(cursor, 1),
+      ArrowUp: () => addDaysIso(cursor, -7), ArrowDown: () => addDaysIso(cursor, 7),
+      PageUp: () => addMonthsIso(cursor, e.shiftKey ? -12 : -1), PageDown: () => addMonthsIso(cursor, e.shiftKey ? 12 : 1),
+      Home: () => addDaysIso(cursor, -((new Date(cy, cm - 1, Number(cursor.slice(8))).getDay() + 6) % 7)),
+      End: () => addDaysIso(cursor, 6 - ((new Date(cy, cm - 1, Number(cursor.slice(8))).getDay() + 6) % 7)),
+    };
+    if (step[e.key]) { go(step[e.key]()); e.preventDefault(); }
+    else if (e.key === "Escape") { onClose(); e.preventDefault(); e.stopPropagation(); }
+  };
+
+  return (
+    <div ref={panelRef} id={id} className="ea-dp" role="dialog" aria-label={tr("Избери датум")} style={style}>
+      <div className="ea-dp-head">
+        <button type="button" className="ea-dp-nav" aria-label={tr("Претходен месец")} onClick={() => goMonth(cm === 1 ? cy - 1 : cy, cm === 1 ? 12 : cm - 1)}>
+          <ChevronLeft aria-hidden />
+        </button>
+        <select className="ea-dp-sel" aria-label={tr("Месец")} value={cm} onChange={(e) => goMonth(cy, Number(e.target.value))}>
+          {MONTHS.map((name, i) => <option key={name} value={i + 1}>{name}</option>)}
+        </select>
+        <select className="ea-dp-sel" aria-label={tr("Година")} value={cy} onChange={(e) => goMonth(Number(e.target.value), cm)}>
+          {years.map((y) => <option key={y} value={y}>{y}</option>)}
+        </select>
+        <button type="button" className="ea-dp-nav" aria-label={tr("Следен месец")} onClick={() => goMonth(cm === 12 ? cy + 1 : cy, cm === 12 ? 1 : cm + 1)}>
+          <ChevronRight aria-hidden />
+        </button>
+      </div>
+      <div className="ea-dp-grid" role="grid" aria-label={`${MONTHS[cm - 1]} ${cy}`} onKeyDown={onKey}>
+        <div role="row" className="ea-dp-week">
+          {WEEKDAYS_SHORT.map((w) => <span key={w} role="columnheader" className="ea-dp-wd">{w}</span>)}
+        </div>
+        {Array.from({ length: 6 }, (_, r) => (
+          <div role="row" className="ea-dp-week" key={r}>
+            {days.slice(r * 7, r * 7 + 7).map((d) => {
+              const outside = Number(d.slice(5, 7)) !== cm;
+              const cls = ["ea-dp-day", outside ? "is-out" : "", d === today ? "is-today" : "", d === selected ? "is-sel" : ""].filter(Boolean).join(" ");
+              return (
+                <span role="gridcell" key={d} aria-selected={d === selected}>
+                  <button type="button" className={cls} tabIndex={d === cursor ? 0 : -1} aria-current={d === today ? "date" : undefined}
+                    aria-label={showDate(d)} onClick={() => onPick(d)} onFocus={() => { if (d !== cursor) setCursor(d); }}>
+                    {Number(d.slice(8, 10))}
+                  </button>
+                </span>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+      <div className="ea-dp-foot">
+        <button type="button" className="ea-dp-link" onClick={() => onPick(today)}>{tr("Денес")}</button>
+        {selected ? <button type="button" className="ea-dp-link" onClick={() => onPick(null)}>{tr("Исчисти")}</button> : null}
+      </div>
+    </div>
   );
 }
 
@@ -119,7 +275,7 @@ export function parseDecimal(text: string): string | null | undefined {
 
 export function DecimalInput({ value, onChange, id, invalid, disabled, places = 2, unit, className, ...rest }: {
   value: unknown; onChange: (v: string | null) => void; id?: string; invalid?: boolean; disabled?: boolean; places?: number;
-  unit?: string; className?: string; "aria-label"?: string; name?: string;
+  unit?: string; className?: string; "aria-label"?: string; name?: string; placeholder?: string;
 }) {
   const shown = (v: unknown) => (v === null || v === undefined || v === "" ? "" : formatNumber(v, places));
   const [text, setText] = useState(() => shown(value));
@@ -159,7 +315,7 @@ export interface StoredFileRef {
 type Value = unknown;
 
 export function FieldInput({
-  field, value, onChange, invalid, id, initialLabel, filters, disabled: locked,
+  field, value, onChange, invalid, id, initialLabel, filters, disabled: locked, placeholder,
 }: {
   field: FieldMeta;
   value: Value;
@@ -171,6 +327,8 @@ export function FieldInput({
   filters?: Query;
   /** Locked by another field of the form. */
   disabled?: boolean;
+  /** Text shown while empty (a select's empty option). */
+  placeholder?: string;
 }) {
   const cls = `form-control${invalid ? " invalid" : ""}`;
   const disabled = field.read_only || Boolean(locked);
@@ -180,13 +338,13 @@ export function FieldInput({
     case "boolean":
       return <Switch id={id} checked={Boolean(value)} disabled={disabled} onChange={(v) => onChange(v)} label={field.label} />;
     case "text":
-      return <textarea id={id} className={cls} value={str} disabled={disabled} maxLength={field.max_length} {...aria}
+      return <textarea id={id} className={cls} value={str} disabled={disabled} maxLength={field.max_length} placeholder={placeholder} {...aria}
         onChange={(e) => onChange(e.target.value)} />;
     case "integer":
-      return <input id={id} className={`${cls} num`} inputMode="numeric" autoComplete="off" spellCheck={false} value={str} disabled={disabled} {...aria}
+      return <input id={id} className={`${cls} num`} inputMode="numeric" autoComplete="off" spellCheck={false} value={str} disabled={disabled} placeholder={placeholder} {...aria}
         onChange={(e) => { const d = e.target.value.replace(/[^\d-]/g, ""); onChange(d === "" ? null : Number(d)); }} />;
     case "decimal":
-      return <DecimalInput id={id} value={value} invalid={invalid} disabled={disabled} places={field.decimal_places ?? 2} onChange={onChange} />;
+      return <DecimalInput id={id} value={value} invalid={invalid} disabled={disabled} places={field.decimal_places ?? 2} placeholder={placeholder} onChange={onChange} />;
     case "date":
       return <DateInput id={id} value={value} invalid={invalid} disabled={disabled} onChange={onChange} />;
     case "datetime":
@@ -198,7 +356,7 @@ export function FieldInput({
       return (
         <select id={id} className={cls} value={str} disabled={disabled} {...aria}
           onChange={(e) => onChange(e.target.value === "" ? (field.nullable ? null : "") : e.target.value)}>
-          {!field.required || field.nullable || str === "" ? <option value="">{t.choose}</option> : null}
+          {!field.required || field.nullable || str === "" ? <option value="">{placeholder ?? t.choose}</option> : null}
           {(field.choices ?? []).map((c) => (
             <option key={String(c.value)} value={String(c.value)}>{c.label}</option>
           ))}
@@ -246,7 +404,7 @@ export function FieldInput({
       return <input id={id} className={cls} type="url" value={str} disabled={disabled} maxLength={field.max_length} {...aria}
         onChange={(e) => onChange(e.target.value)} />;
     default:
-      return <input id={id} className={cls} value={str} disabled={disabled} maxLength={field.max_length} {...aria}
+      return <input id={id} className={cls} value={str} disabled={disabled} maxLength={field.max_length} placeholder={placeholder} {...aria}
         onChange={(e) => onChange(e.target.value)} />;
   }
 }
@@ -267,7 +425,7 @@ export function rowLabel(row: Row): string {
 /** Where an open picker list is drawn: on top of the page, so nothing after the field covers it and no scrolling
  * box (a table, a dialog's body) cuts it off. In a dialog it goes into the dialog's own element (a click there is
  * inside the dialog), otherwise into the body. Under the field, or above it when there is no room below. */
-function useFloatingList(open: boolean, anchor: RefObject<HTMLElement | null>) {
+function useFloatingList(open: boolean, anchor: RefObject<HTMLElement | null>, fixed?: { width: number; height: number }) {
   const [box, setBox] = useState<{ host: HTMLElement; style: CSSProperties } | null>(null);
   useLayoutEffect(() => {
     const el = anchor.current;
@@ -281,10 +439,13 @@ function useFloatingList(open: boolean, anchor: RefObject<HTMLElement | null>) {
       const dx = inBody ? 0 : hr.left + host.clientLeft;
       const dy = inBody ? 0 : hr.top + host.clientTop;
       const below = window.innerHeight - r.bottom;
-      const up = below < 220 && r.top > below;
+      const up = below < (fixed?.height ?? 220) && r.top > below;
+      // a fixed-size panel (the calendar) keeps its size and stays inside the window
+      const width = fixed ? fixed.width : Math.max(r.width, 220);
+      const left = fixed ? Math.max(8, Math.min(r.left, window.innerWidth - width - 8)) : r.left;
       setBox({ host, style: {
-        position: inBody ? "fixed" : "absolute", left: r.left - dx, width: Math.max(r.width, 220),
-        maxHeight: Math.max(120, Math.min(280, (up ? r.top : below) - 12)),
+        position: inBody ? "fixed" : "absolute", left: left - dx, width,
+        ...(fixed ? {} : { maxHeight: Math.max(120, Math.min(280, (up ? r.top : below) - 12)) }),
         ...(up ? { top: r.top - dy - 4, transform: "translateY(-100%)" } : { top: r.bottom - dy + 4 }),
       } });
     };
@@ -292,7 +453,7 @@ function useFloatingList(open: boolean, anchor: RefObject<HTMLElement | null>) {
     window.addEventListener("scroll", place, true);
     window.addEventListener("resize", place);
     return () => { window.removeEventListener("scroll", place, true); window.removeEventListener("resize", place); };
-  }, [open, anchor]);
+  }, [open, anchor, fixed]);
   return box;
 }
 
