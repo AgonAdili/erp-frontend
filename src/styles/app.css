@@ -488,6 +488,11 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--ea-brand); }
 .ea-auth-main { box-sizing: border-box; min-height: 100vh; min-height: 100dvh; display: grid; grid-template-rows: auto 1fr auto; gap: var(--ea-sp-6); padding: var(--ea-sp-6) var(--ea-sp-10); }
 .ea-auth-top { display: flex; align-items: center; justify-content: space-between; gap: var(--ea-sp-4); }
 .ea-auth-logo { display: block; height: 28px; width: auto; }
+.ea-auth-lang-short { display: none; }
+.ea-auth-tools { display: flex; align-items: center; gap: var(--ea-sp-2); }
+.ea-auth-theme.btn { width: 34px; height: 34px; border: 1px solid var(--ea-line); background: var(--ea-surface); color: var(--ea-text-2); }
+.ea-auth-theme.btn:hover { background: var(--ea-subtle); color: var(--ea-text); }
+.ea-auth-theme svg { width: 16px; height: 16px; transition: rotate var(--ea-dur-3) var(--ea-ease); } .ea-auth-theme:hover svg { rotate: -20deg; }
 .ea-auth-langs { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--ea-line); border-radius: var(--ea-r-button); background: var(--ea-surface); }
 .ea-auth-langs button { height: 26px; padding: 0 12px; border: 0; border-radius: var(--ea-r-button); background: none; color: var(--ea-text-2); font: var(--ea-fw-medium) var(--ea-fs-12)/1 var(--ea-font); cursor: pointer;
   transition: background-color var(--ea-dur-1) var(--ea-ease), color var(--ea-dur-1) var(--ea-ease); }
@@ -506,14 +511,29 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--ea-brand); }
 .ea-auth-form .form-control[readonly] { color: var(--ea-text-2); }
 .ea-auth-form .password-field .reveal { right: 4px; }
 .ea-auth-caps { color: var(--ea-caution); font-size: var(--ea-fs-12); font-weight: var(--ea-fw-medium); }
-.ea-auth-form .ea-auth-otp { height: 56px; padding: 0 0 0 .5em; font: var(--ea-fw-regular) var(--ea-fs-26)/1 var(--ea-font-mono); letter-spacing: .5em; text-align: center; font-variant-numeric: tabular-nums; }
+/* the code: six boxes over one real input (Login.tsx CodeBoxes) */
+.ea-otp { position: relative; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--ea-sp-2); cursor: text; }
+.ea-otp-input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; font-size: 16px; caret-color: transparent; }
+.ea-otp-box { height: 52px; display: grid; place-items: center; border: 1px solid var(--ea-control-border); border-radius: var(--ea-r-control); background: var(--ea-surface);
+  font: var(--ea-fw-regular) var(--ea-fs-26)/1 var(--ea-font-mono); font-variant-numeric: tabular-nums;
+  transition: border-color var(--ea-dur-1) var(--ea-ease), background-color var(--ea-dur-1) var(--ea-ease); }
+.ea-otp-box.is-filled { border-color: var(--ea-text); animation: ea-otp-pop var(--ea-dur-2) var(--ea-ease); }
+.ea-otp-box.is-active { outline: var(--ea-focus); outline-offset: 0; border-color: var(--ea-brand); }
+.ea-otp-box.is-active:empty::after { content: ""; width: 2px; height: 24px; background: var(--ea-text); animation: ea-caret 1s steps(1) infinite; }
+.ea-otp.is-invalid .ea-otp-box { border-color: var(--ea-stop); }
+.ea-otp:has(.ea-otp-input[readonly]) .ea-otp-box { background: var(--ea-subtle); color: var(--ea-text-2); }
+@keyframes ea-otp-pop { from { transform: scale(.92); } }
+@keyframes ea-caret { 50% { visibility: hidden; } }
+.ea-auth-alert { animation: ea-auth-in var(--ea-dur-2) var(--ea-ease) both; }
+.ea-auth-form .form-label { transition: color var(--ea-dur-1) var(--ea-ease); }
+.ea-auth-form .ea-field:not(:focus-within) .form-label { color: var(--ea-text-2); }
 .ea-auth-submit { width: 100%; margin-top: var(--ea-sp-2); }
 .ea-auth-back { justify-self: center; }
 .ea-auth-help { margin: 0; text-align: center; color: var(--ea-text-2); font-size: var(--ea-fs-12); }
 .ea-auth-foot { margin: 0; display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--ea-sp-2) var(--ea-sp-4); color: var(--ea-text-3); font: var(--ea-fw-regular) var(--ea-fs-12)/1.5 var(--ea-font-mono); }
 
 @media (max-width: 480px) {
-  .ea-auth-main { padding: var(--ea-sp-4); } .ea-auth-logo { height: 24px; } .ea-auth-title { font-size: var(--ea-fs-26); }
+  .ea-auth-main { padding: var(--ea-sp-4); } .ea-auth-lang-long { display: none; } .ea-auth-lang-short { display: inline; } .ea-auth-logo { height: 24px; } .ea-auth-title { font-size: var(--ea-fs-26); }
 }
 
 /* phones: the bottom nav covers 60px */

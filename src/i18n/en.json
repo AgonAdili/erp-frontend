@@ -6433,5 +6433,11 @@
 "Внесете лозинка.": "Enter your password.",
 "Caps Lock е вклучен.": "Caps Lock is on.",
 "Ја заборавивте лозинката? Јавете се на IT.": "Forgot your password? Contact IT.",
-"Чекор 2 од 2": "Step 2 of 2"
+"Чекор 2 од 2": "Step 2 of 2",
+"Добар ден": "Good afternoon",
+"Добра вечер": "Good evening",
+"Нема интернет врска": "No internet connection",
+"Најавата ќе работи штом уредот повторно се поврзе.": "Signing in will work as soon as the device is back online.",
+"Се најавува…": "Signing in…",
+"Се проверува…": "Checking…"
 }

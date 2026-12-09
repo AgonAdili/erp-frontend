@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { ApiError } from "@/api/client";
@@ -77,5 +77,30 @@ describe("Login", () => {
     await userEvent.paste("123 456");
     await waitFor(() => expect(session.value.verifyMfa).toHaveBeenCalledWith("123456"));
     expect(session.value.verifyMfa).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the code digit by digit in six boxes and clears them after a wrong code", async () => {
+    session.value.session = { authenticated: true, mfa: { pending: true } };
+    session.value.verifyMfa.mockRejectedValueOnce(new ApiError(400, { detail: "Погрешен код." }));
+    const { container } = render(<Login />);
+    const code = screen.getByLabelText("Код");
+    await userEvent.type(code, "12a3");
+    const boxes = () => [...container.querySelectorAll(".ea-otp-box")].map((b) => b.textContent);
+    expect(boxes()).toEqual(["1", "2", "3", "", "", ""]);
+    await userEvent.type(code, "456");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Погрешен код.");
+    expect(boxes()).toEqual(["", "", "", "", "", ""]);
+    expect(code).toHaveFocus();
+  });
+
+  it("waits for a connection instead of sending while offline", async () => {
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    render(<Login />);
+    expect(screen.getByText("Нема интернет врска")).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("Корисничко име"), "ana");
+    await userEvent.type(screen.getByLabelText("Лозинка"), "secret{Enter}");
+    expect(session.value.login).not.toHaveBeenCalled();
+    act(() => { window.dispatchEvent(new Event("online")); });
+    expect(screen.queryByText("Нема интернет врска")).not.toBeInTheDocument();
   });
 });

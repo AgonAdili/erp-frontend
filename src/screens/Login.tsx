@@ -3,24 +3,66 @@
  * "remember me" (Mia, 05.11.2026). The server's two-step code (MFA) stays: the back end requires it for some accounts.
  * "EA Group" and "EACore" are names, never translated.
  *
- * Layout: the logo and the languages along the top, the form in the middle of the page, © and version at the foot. */
+ * Layout: the logo, the languages and the theme along the top, the form in the middle of the page, © and version at the foot.
+ * Feedback: the greeting by the clock, a shake when the server says no, a notice while the device is offline, the code
+ * typed into six boxes and sent on its sixth digit. Motion follows prefers-reduced-motion. */
 import { useEffect, useRef, useState } from "react";
 
 import { ApiError } from "@/api/client";
 import { usePrefs } from "@/app/prefs";
 import { useSession } from "@/auth/session";
-import { ChevronLeft, Eye, EyeOff } from "@/components/icons";
+import { ChevronLeft, Eye, EyeOff, Moon, Sun } from "@/components/icons";
 import { Alert, Button, Field, IconButton } from "@/components/ui";
 import { LANGS, lang, tr } from "@/i18n";
 import { t } from "@/i18n/mk";
+import { greeting } from "@/lib/greeting";
 
 const CODE_LENGTH = 6;
 
 type Problem = { field?: "username" | "password" | "code"; message: string };
 
+const reducedMotion = () => typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** Whether the device has a connection (the browser's word for it, updated as it changes). */
+function useOnline() {
+  const [online, setOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine !== false);
+  useEffect(() => {
+    const on = () => setOnline(true);
+    const off = () => setOnline(false);
+    window.addEventListener("online", on);
+    window.addEventListener("offline", off);
+    return () => { window.removeEventListener("online", on); window.removeEventListener("offline", off); };
+  }, []);
+  return online;
+}
+
+/** The two-step code as six boxes over one real input: typing, pasting, autofill (one-time-code) and Backspace all work
+ * as in any field; the boxes only show the digits and where the next one goes. */
+function CodeBoxes({ inputRef, value, onChange, invalid, busy, describedBy }: {
+  inputRef: React.RefObject<HTMLInputElement | null>; value: string; onChange: (digits: string) => void; invalid: boolean; busy: boolean;
+  describedBy?: string;
+}) {
+  const [focused, setFocused] = useState(false);
+  const next = Math.min(value.length, CODE_LENGTH - 1);
+  return (
+    <div className={`ea-otp${invalid ? " is-invalid" : ""}`} onClick={() => inputRef.current?.focus()}>
+      <input ref={inputRef} id="code" name="code" className="ea-otp-input" inputMode="numeric" autoComplete="one-time-code" autoFocus
+        spellCheck={false} pattern="[0-9]*" value={value} readOnly={busy} aria-invalid={invalid || undefined} aria-describedby={describedBy}
+        onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+        onChange={(e) => onChange(e.target.value.replace(/\D/g, "").slice(0, CODE_LENGTH))} />
+      {Array.from({ length: CODE_LENGTH }, (_, i) => (
+        <span key={i} aria-hidden className={`ea-otp-box${value[i] ? " is-filled" : ""}${focused && !busy && i === next ? " is-active" : ""}`}>
+          {value[i] ?? ""}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 export function Login() {
   const { session, login, verifyMfa, logout, setLanguage } = useSession();
-  const { resolvedTheme } = usePrefs();
+  const { resolvedTheme, setTheme } = usePrefs();
+  const online = useOnline();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [reveal, setReveal] = useState(false);
@@ -31,16 +73,17 @@ export function Login() {
   const usernameRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
   const codeRef = useRef<HTMLInputElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
   const mfaPending = Boolean(session?.authenticated && session.mfa?.pending);
   const local = session?.local_login !== false;
-  const digits = code.replace(/\D/g, "");
+  const digits = code;
 
   // a new step starts clean
   useEffect(() => { setProblem(null); setCode(""); }, [mfaPending]);
 
   const submit = async (e?: React.FormEvent) => {
     e?.preventDefault();
-    if (busy) return;
+    if (busy || !online) return;
     // the button stays enabled (08): an incomplete form is answered at the field that needs it
     const missing: Problem | null = mfaPending
       ? digits.length < CODE_LENGTH ? { field: "code", message: tr("Внесете го шестцифрениот код.") } : null
@@ -58,6 +101,7 @@ export function Login() {
       else await login(username.trim(), password, false);
     } catch (err) {
       setProblem({ message: err instanceof ApiError ? err.message : String(err) });
+      shake();
       // the likely mistake is the secret: keep the username, ready the password (or code) to be typed again
       if (mfaPending) { setCode(""); codeRef.current?.focus(); }
       else { passwordRef.current?.focus(); passwordRef.current?.select(); }
@@ -68,41 +112,61 @@ export function Login() {
 
   // the sixth digit sends the code (typed or pasted); a wrong one clears the field for the next try
   useEffect(() => {
-    if (mfaPending && digits.length === CODE_LENGTH && !busy && !problem) void submit();
+    if (mfaPending && digits.length === CODE_LENGTH && !busy && !problem && online) void submit();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [digits, mfaPending]);
 
+  // a short "no" of the whole form, as a head shakes; nothing moves when the device asks for less motion
+  const shake = () => {
+    if (reducedMotion() || typeof cardRef.current?.animate !== "function") return;
+    cardRef.current.animate(
+      [{ transform: "translateX(0)" }, { transform: "translateX(-8px)" }, { transform: "translateX(6px)" },
+        { transform: "translateX(-4px)" }, { transform: "translateX(2px)" }, { transform: "translateX(0)" }],
+      { duration: 360, easing: "cubic-bezier(.2, 0, 0, 1)" },
+    );
+  };
+  const dark = resolvedTheme === "dark";
   const trackCaps = (e: React.KeyboardEvent | React.MouseEvent) => {
     if ("getModifierState" in e) setCapsLock(e.getModifierState("CapsLock"));
   };
   const fieldError = (field: NonNullable<Problem["field"]>) => (problem && problem.field === field ? problem.message : undefined);
   const describedBy = (field: NonNullable<Problem["field"]>, extra?: string) =>
     [fieldError(field) ? `${field}-desc` : "", extra ?? ""].filter(Boolean).join(" ") || undefined;
-  const logo = resolvedTheme === "dark" ? "/icons/eacore-logo-bone.png" : "/icons/eacore-logo-ink.png";
+  const logo = dark ? "/icons/eacore-logo-bone.png" : "/icons/eacore-logo-ink.png";
 
   return (
     <div className="ea-auth">
       <main className="ea-auth-main" id="main">
         <header className="ea-auth-top">
           <img className="ea-auth-logo" src={logo} alt="EACore" />
-          <nav className="ea-auth-langs" aria-label={tr("Јазик")}>
-            {LANGS.map((l) => (
-              <button key={l.code} type="button" lang={l.code} translate="no" aria-current={lang() === l.code ? "true" : undefined}
-                onClick={() => { if (lang() !== l.code) void setLanguage(l.code); }}>{l.label}</button>
-            ))}
-          </nav>
+          <div className="ea-auth-tools">
+            <nav className="ea-auth-langs" aria-label={tr("Јазик")}>
+              {LANGS.map((l) => (
+                <button key={l.code} type="button" lang={l.code} translate="no" aria-current={lang() === l.code ? "true" : undefined}
+                  aria-label={l.label} onClick={() => { if (lang() !== l.code) void setLanguage(l.code); }}>
+                  <span className="ea-auth-lang-long" aria-hidden>{l.label}</span>
+                  <span className="ea-auth-lang-short" aria-hidden>{l.code.toUpperCase()}</span>
+                </button>
+              ))}
+            </nav>
+            <IconButton className="ea-auth-theme" label={dark ? t.themeLight : t.themeDark} icon={dark ? Sun : Moon}
+              onClick={() => setTheme(dark ? "light" : "dark")} />
+          </div>
         </header>
 
-        <div className="ea-auth-card">
+        <div className="ea-auth-card" ref={cardRef}>
           <header className="ea-auth-head">
-            {mfaPending ? <p className="ea-auth-step">{tr("Чекор 2 од 2")}</p> : null}
+            <p className="ea-auth-step">{mfaPending ? tr("Чекор 2 од 2") : greeting()}</p>
             <h1 className="ea-auth-title">{mfaPending ? t.mfaTitle : t.login}</h1>
             <p className="ea-auth-lead">
               {mfaPending ? t.mfaLead : <>{tr("Систем за управување на")}{" "}<span translate="no">EA Group</span></>}
             </p>
           </header>
 
-          {problem && !problem.field ? <Alert tone="danger">{problem.message}</Alert> : null}
+          {!online ? (
+            <Alert tone="warning" title={tr("Нема интернет врска")}>{tr("Најавата ќе работи штом уредот повторно се поврзе.")}</Alert>
+          ) : null}
+          {problem && !problem.field ? <div className="ea-auth-alert"><Alert tone="danger">{problem.message}</Alert></div> : null}
 
           {!mfaPending && !local ? (
             <Alert tone="warning" title={tr("Најавата со корисничко име е исклучена")}>
@@ -112,10 +176,8 @@ export function Login() {
             <form className="ea-auth-form" onSubmit={submit} noValidate aria-busy={busy || undefined}>
               {mfaPending ? (
                 <Field label={t.mfaCode} htmlFor="code" error={fieldError("code")}>
-                  <input ref={codeRef} id="code" name="code" className="form-control ea-auth-otp" inputMode="numeric" autoComplete="one-time-code"
-                    autoFocus maxLength={CODE_LENGTH + 2} spellCheck={false} pattern="[0-9 ]*" value={code} readOnly={busy}
-                    aria-invalid={problem?.field === "code" || undefined} aria-describedby={describedBy("code")}
-                    onChange={(e) => { setCode(e.target.value.replace(/[^\d ]/g, "")); if (problem) setProblem(null); }} />
+                  <CodeBoxes inputRef={codeRef} value={code} busy={busy} invalid={problem?.field === "code" || Boolean(problem && !problem.field)}
+                    describedBy={describedBy("code")} onChange={(v) => { setCode(v); if (problem) setProblem(null); }} />
                 </Field>
               ) : (
                 <>
@@ -141,7 +203,9 @@ export function Login() {
                   </Field>
                 </>
               )}
-              <Button type="submit" variant="primary" className="ea-auth-submit" busy={busy}>{mfaPending ? t.verify : t.signIn}</Button>
+              <Button type="submit" variant="primary" className="ea-auth-submit" busy={busy}>
+                {busy ? (mfaPending ? tr("Се проверува…") : tr("Се најавува…")) : mfaPending ? t.verify : t.signIn}
+              </Button>
               {mfaPending ? (
                 <Button variant="ghost" className="ea-auth-back" icon={ChevronLeft} onClick={() => void logout()}>{t.otherAccount}</Button>
               ) : (

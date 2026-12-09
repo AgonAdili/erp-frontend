@@ -20,11 +20,7 @@ import { formatDate, formatLongDate, formatNumber, formatRelative, todayISO } fr
 import { SECTIONS } from "@/nav/modules";
 import { useNav, type VisibleGroup } from "@/nav/useNav";
 import { tr } from "@/i18n";
-
-function greeting() {
-  const h = new Date().getHours();
-  return h < 11 ? tr("Добро утро") : h < 18 ? tr("Добар ден") : tr("Добра вечер");
-}
+import { greeting } from "@/lib/greeting";
 
 function Launch({ g, index }: { g: VisibleGroup; index: number }) {
   const first = g.primary[0] ?? g.more[0];
