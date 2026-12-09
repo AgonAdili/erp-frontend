@@ -504,6 +504,24 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--ea-brand); }
 .ea-auth-step { margin: 0; color: var(--ea-text-3); font: var(--ea-fw-regular) var(--ea-fs-12)/1 var(--ea-font-mono); letter-spacing: var(--ea-ls-label); text-transform: uppercase; }
 .ea-auth-title { margin: 0; font: var(--ea-fw-regular) var(--ea-fs-32)/1.15 var(--ea-font); letter-spacing: var(--ea-ls-display); }
 .ea-auth-lead { margin: 0; color: var(--ea-text-2); }
+/* the greeting (Login.tsx Greeting): sun rises in the morning, turns by day, the moon swings in the evening */
+.ea-hi { justify-items: center; gap: var(--ea-sp-3); }
+.ea-hi-sky { width: 48px; height: 48px; display: grid; place-items: center; border: 1px solid var(--ea-line); border-radius: var(--ea-r-round); background: var(--ea-surface);
+  color: var(--ea-text); cursor: default; animation: ea-hi-sun var(--ea-dur-fill) var(--ea-ease) both; }
+.ea-hi[data-part="morning"] .ea-hi-sky { animation-name: ea-hi-rise; }
+.ea-hi[data-part="evening"] .ea-hi-sky { animation-name: ea-hi-moon; }
+.ea-hi-sky svg { width: 22px; height: 22px; transition: rotate var(--ea-dur-3) var(--ea-ease), translate var(--ea-dur-3) var(--ea-ease); }
+.ea-hi-sky:hover svg { rotate: 45deg; } .ea-hi[data-part="evening"] .ea-hi-sky:hover svg { rotate: -18deg; translate: 0 -1px; }
+@keyframes ea-hi-sun { from { opacity: 0; rotate: -90deg; scale: .8; } }
+@keyframes ea-hi-rise { from { opacity: 0; translate: 0 10px; } }
+@keyframes ea-hi-moon { from { opacity: 0; rotate: 30deg; } 60% { rotate: -8deg; } }
+.ea-hi-title { font-size: var(--ea-fs-40); line-height: 1.1; text-wrap: balance; }
+.ea-hi-word { display: inline-block; animation: ea-hi-word var(--ea-dur-3) var(--ea-ease) both; }
+@keyframes ea-hi-word { from { opacity: 0; translate: 0 .35em; } }
+.ea-hi-when { margin: 0; display: inline-flex; gap: var(--ea-sp-2); color: var(--ea-text-3); font: var(--ea-fw-regular) var(--ea-fs-12)/1.5 var(--ea-font-mono);
+  font-variant-numeric: tabular-nums; animation: ea-auth-in var(--ea-dur-3) var(--ea-ease) 360ms both; }
+.ea-hi-when time { color: var(--ea-text-2); }
+.ea-hi-colon { animation: ea-caret 2s steps(1) infinite; }
 .ea-auth-form { display: grid; gap: var(--ea-sp-4); }
 .ea-auth-form .ea-field { min-width: 0; }
 .ea-auth-form .form-label { font-size: var(--ea-fs-14); color: var(--ea-text); }
@@ -533,7 +551,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--ea-brand); }
 .ea-auth-foot { margin: 0; display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--ea-sp-2) var(--ea-sp-4); color: var(--ea-text-3); font: var(--ea-fw-regular) var(--ea-fs-12)/1.5 var(--ea-font-mono); }
 
 @media (max-width: 480px) {
-  .ea-auth-main { padding: var(--ea-sp-4); } .ea-auth-lang-long { display: none; } .ea-auth-lang-short { display: inline; } .ea-auth-logo { height: 24px; } .ea-auth-title { font-size: var(--ea-fs-26); }
+  .ea-auth-main { padding: var(--ea-sp-4); } .ea-auth-lang-long { display: none; } .ea-auth-lang-short { display: inline; } .ea-auth-logo { height: 24px; } .ea-auth-title { font-size: var(--ea-fs-26); } .ea-hi-title { font-size: var(--ea-fs-32); }
 }
 
 /* phones: the bottom nav covers 60px */

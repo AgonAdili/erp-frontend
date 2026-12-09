@@ -24,6 +24,22 @@ afterEach(() => {
 });
 
 describe("Login", () => {
+  it("greets by the hour, with today's date and the time, and turns with the clock", () => {
+    vi.useFakeTimers({ now: new Date(2026, 11, 9, 17, 59, 30) });
+    try {
+      render(<Login />);
+      expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Добар ден");
+      expect(screen.queryByText("Најава")).not.toBeInTheDocument();
+      expect(screen.getByText("среда, 9 декември 2026")).toBeInTheDocument();
+      expect(screen.getByText((_, el) => el?.tagName === "TIME" && el.textContent === "17:59")).toBeInTheDocument();
+      act(() => { vi.advanceTimersByTime(31_000); });
+      expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Добра вечер");
+      expect(screen.getByText((_, el) => el?.tagName === "TIME" && el.textContent === "18:00")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("answers an empty form at the field that needs it", async () => {
     render(<Login />);
     await userEvent.click(screen.getByRole("button", { name: "Најави се" }));

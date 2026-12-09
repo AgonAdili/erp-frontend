@@ -6,7 +6,7 @@
  * Layout: the logo, the languages and the theme along the top, the form in the middle of the page, © and version at the foot.
  * Feedback: the greeting by the clock, a shake when the server says no, a notice while the device is offline, the code
  * typed into six boxes and sent on its sixth digit. Motion follows prefers-reduced-motion. */
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 
 import { ApiError } from "@/api/client";
 import { usePrefs } from "@/app/prefs";
@@ -15,7 +15,8 @@ import { ChevronLeft, Eye, EyeOff, Moon, Sun } from "@/components/icons";
 import { Alert, Button, Field, IconButton } from "@/components/ui";
 import { LANGS, lang, tr } from "@/i18n";
 import { t } from "@/i18n/mk";
-import { greeting } from "@/lib/greeting";
+import { formatLongDate } from "@/lib/format";
+import { dayPart, greeting } from "@/lib/greeting";
 
 const CODE_LENGTH = 6;
 
@@ -34,6 +35,49 @@ function useOnline() {
     return () => { window.removeEventListener("online", on); window.removeEventListener("offline", off); };
   }, []);
   return online;
+}
+
+/** The device's clock, read again on every new minute. */
+function useMinute() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    let timer = 0;
+    const tick = () => {
+      const at = new Date();
+      setNow(at);
+      timer = window.setTimeout(tick, 60_000 - (at.getSeconds() * 1000 + at.getMilliseconds()) + 50);
+    };
+    timer = window.setTimeout(tick, 60_000 - (now.getSeconds() * 1000 + now.getMilliseconds()) + 50);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return now;
+}
+
+/** The sign-in heading: the greeting of the hour with its sun or moon, today's date and a ticking clock. The words
+ * rise in one by one, and again when the part of the day turns while the page is open; the sun and moon move on hover. */
+function Greeting() {
+  const now = useMinute();
+  const part = dayPart(now);
+  const words = greeting(now).split(" ");
+  const Icon = part === "evening" ? Moon : Sun;
+  const hh = String(now.getHours()).padStart(2, "0");
+  const mm = String(now.getMinutes()).padStart(2, "0");
+  return (
+    <header className="ea-auth-head ea-hi" data-part={part}>
+      <span className="ea-hi-sky" aria-hidden key={`sky-${part}`}><Icon /></span>
+      <h1 className="ea-auth-title ea-hi-title" key={part}>
+        {words.map((w, i) => (
+          <Fragment key={i}>{i ? " " : null}<span className="ea-hi-word" style={{ animationDelay: `${120 + i * 90}ms` }}>{w}</span></Fragment>
+        ))}
+      </h1>
+      <p className="ea-hi-when">
+        <span>{formatLongDate(now)}</span>
+        <span className="ea-hi-dot" aria-hidden>·</span>
+        <time dateTime={`${hh}:${mm}`}>{hh}<span className="ea-hi-colon">:</span>{mm}</time>
+      </p>
+    </header>
+  );
 }
 
 /** The two-step code as six boxes over one real input: typing, pasting, autofill (one-time-code) and Backspace all work
@@ -155,13 +199,13 @@ export function Login() {
         </header>
 
         <div className="ea-auth-card" ref={cardRef}>
-          <header className="ea-auth-head">
-            <p className="ea-auth-step">{mfaPending ? tr("Чекор 2 од 2") : greeting()}</p>
-            <h1 className="ea-auth-title">{mfaPending ? t.mfaTitle : t.login}</h1>
-            <p className="ea-auth-lead">
-              {mfaPending ? t.mfaLead : <>{tr("Систем за управување на")}{" "}<span translate="no">EA Group</span></>}
-            </p>
-          </header>
+          {mfaPending ? (
+            <header className="ea-auth-head">
+              <p className="ea-auth-step">{tr("Чекор 2 од 2")}</p>
+              <h1 className="ea-auth-title">{t.mfaTitle}</h1>
+              <p className="ea-auth-lead">{t.mfaLead}</p>
+            </header>
+          ) : <Greeting />}
 
           {!online ? (
             <Alert tone="warning" title={tr("Нема интернет врска")}>{tr("Најавата ќе работи штом уредот повторно се поврзе.")}</Alert>
