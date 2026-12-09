@@ -95,6 +95,11 @@ export interface FormBehaviour {
   /** Panels placed after a section (by title) or at the end of the form; a section with a panel is shown even when
    * all its fields are hidden (a section that is only the panel). */
   panels?: { after?: string; render: (values: Values, ctx: FormContext) => ReactNode }[];
+  /** The record's page shows its fields as the form's sections, each at its form width (every row full), and a
+   * section holding the coordinates shows their map. */
+  detailBySections?: boolean;
+  /** Widths on the record's page where they differ from the form's (a field the form hides, such as the company). */
+  detailWidths?: Record<string, Width>;
   /** A photo shown first in the form as a round picture; name = whose (initials until uploaded). */
   avatar?: { field: string; name: (values: Values) => string };
   /** Text fields edited as formatted text (HTML printed on documents). */

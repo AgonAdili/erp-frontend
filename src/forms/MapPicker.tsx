@@ -9,6 +9,7 @@ import { Button } from "@/components/ui";
 import { tr } from "@/i18n";
 
 const DEFAULT: [number, number] = [41.6086, 21.7453];   // North Macedonia
+// no lang: Photon has only default / de / en / fr ("mk" is refused); default gives the local (Cyrillic) names
 const GEOCODER = "https://photon.komoot.io";
 
 interface Props {
@@ -18,10 +19,12 @@ interface Props {
   onPick?: (lat: number, lng: number, place?: string) => void;
   /** Only show the pin (detail pages). */
   readOnly?: boolean;
+  /** Read-only without coordinates: the place's name, to centre the map on it (no pin: it is approximate). */
+  place?: string;
 }
 
 interface PhotonProps { name?: string; locality?: string; district?: string; city?: string; town?: string; village?: string;
-  hamlet?: string; county?: string; state_district?: string; state?: string; country_code?: string }
+  hamlet?: string; county?: string; state_district?: string; state?: string; countrycode?: string }
 interface Feature { geometry: { coordinates: [number, number] }; properties: PhotonProps }
 
 /** "place, city, county" from a geocoder result (reference buildPlaceName). */
@@ -39,7 +42,7 @@ export function placeName(p: PhotonProps): string {
 
 const round6 = (x: number) => Math.round(x * 1e6) / 1e6;
 
-export function MapPicker({ lat, lng, onPick, readOnly }: Props) {
+export function MapPicker({ lat, lng, onPick, readOnly, place: placeText }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<LeafletMap | null>(null);
   const marker = useRef<Marker | null>(null);
@@ -51,7 +54,7 @@ export function MapPicker({ lat, lng, onPick, readOnly }: Props) {
 
   const reverse = async (la: number, lo: number) => {
     try {
-      const r = await fetch(`${GEOCODER}/reverse?lat=${la}&lon=${lo}&lang=mk&limit=1`);
+      const r = await fetch(`${GEOCODER}/reverse?lat=${la}&lon=${lo}&limit=1`);
       const d = (await r.json()) as { features?: Feature[] };
       return d.features?.length ? placeName(d.features[0].properties) : undefined;
     } catch { return undefined; }
@@ -83,6 +86,12 @@ export function MapPicker({ lat, lng, onPick, readOnly }: Props) {
         }
       };
       if (saved) place(saved[0], saved[1], false);
+      else if (readOnly) {
+        const found = placeText?.trim() ? await lookup(placeText).catch(() => undefined) : undefined;
+        if (cancelled) return;
+        if (found) m.setView([found.geometry.coordinates[1], found.geometry.coordinates[0]], 14);
+        setNote(found ? tr("Приближна локација според „{0}“; нема зачувани GPS координати.", placeText!.trim()) : tr("Нема зачувани GPS координати."));
+      }
       if (!readOnly) m.on("click", (e) => place(e.latlng.lat, e.latlng.lng, true));
       map.current = m;
       (m as LeafletMap & { _place?: typeof place })._place = place;
@@ -93,16 +102,20 @@ export function MapPicker({ lat, lng, onPick, readOnly }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  /** The best match for a place's name, Macedonian results first (none found: undefined; a network failure throws). */
+  const lookup = async (q: string): Promise<Feature | undefined> => {
+    const r = await fetch(`${GEOCODER}/api/?q=${encodeURIComponent(q)}&limit=5&lat=${DEFAULT[0]}&lon=${DEFAULT[1]}`);
+    const list = ((await r.json()) as { features?: Feature[] }).features ?? [];
+    return list.find((f) => f.properties.countrycode === "MK") ?? list[0];
+  };
+
   const search = async () => {
     const q = query.trim();
     if (!q || !map.current) return;
     setNote("");
     try {
-      const r = await fetch(`${GEOCODER}/api/?q=${encodeURIComponent(q)}&limit=5&lang=mk`);
-      const d = (await r.json()) as { features?: Feature[] };
-      const list = d.features ?? [];
-      if (!list.length) { setNote(tr("Местото не е пронајдено. Обидете се со поточно име.")); return; }
-      const best = list.find((f) => f.properties.country_code === "mk") ?? list[0];
+      const best = await lookup(q);
+      if (!best) { setNote(tr("Местото не е пронајдено. Обидете се со поточно име.")); return; }
       const [lo, la] = best.geometry.coordinates;
       map.current.setView([la, lo], 15);
       (map.current as LeafletMap & { _place?: (a: number, b: number, u: boolean) => void })._place?.(la, lo, false);
@@ -112,7 +125,14 @@ export function MapPicker({ lat, lng, onPick, readOnly }: Props) {
     }
   };
 
-  if (readOnly) return <div ref={el} className="ea-map" role="img" aria-label={tr("Локација на мапа")} />;
+  if (readOnly) {
+    return (
+      <div className="stack-sm">
+        <div ref={el} className="ea-map" role="img" aria-label={tr("Локација на мапа")} />
+        {note ? <p className="xs muted">{note}</p> : null}
+      </div>
+    );
+  }
   return (
     <div className="stack-sm">
       <div className="row-tight">

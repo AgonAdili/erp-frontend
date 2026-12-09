@@ -753,3 +753,19 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--ea-brand); }
 .boq-drop:hover, .boq-drop.is-over { border-color: var(--ea-brand); background: var(--ea-subtle); }
 .boq-drop svg { width: 24px; height: 24px; }
 .boq-drop-file { margin-top: var(--ea-sp-1); font-weight: var(--ea-fw-semibold); }
+
+/* a record's map inside the section holding its coordinates */
+.detail-map { margin-top: var(--ea-sp-4); border-radius: var(--ea-r-control); overflow: hidden; }
+
+/* five figures in one row; where they do not fit, three and two (both rows full), then one per row */
+.figures-5 { container-type: inline-size; }
+.figures-5 > .ea-figures { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+@container (max-width: 980px) {
+  .figures-5 > .ea-figures { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .figures-5 > .ea-figures > * { grid-column: span 2; }
+  .figures-5 > .ea-figures > :nth-child(n + 4) { grid-column: span 3; }
+}
+@container (max-width: 560px) {
+  .figures-5 > .ea-figures { grid-template-columns: minmax(0, 1fr); }
+  .figures-5 > .ea-figures > *, .figures-5 > .ea-figures > :nth-child(n + 4) { grid-column: 1 / -1; }
+}

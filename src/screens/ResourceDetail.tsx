@@ -25,7 +25,7 @@ import { displayValue, formatDate, formatDateTime, formatMoney, formatRelative }
 import { routeFor, useDelete, useInvalidateResource, useRecord } from "@/meta/hooks";
 
 import { ActionButton, actionApplies, actionKind } from "./actions";
-import { CHILDREN, ChildTable, CUSTOM, HANDLED_ROWS, PANELS_FIRST, TABS } from "./extensions";
+import { CHILDREN, ChildTable, CUSTOM, HANDLED_ROWS, PANELS_FIRST, PANELS_WIDE, PLAIN_HEADER, TABS } from "./extensions";
 import { MapPicker } from "@/forms/MapPicker";
 import { AvatarImage } from "@/forms/Avatar";
 import { FORM_BEHAVIOURS } from "@/forms";
@@ -334,7 +334,52 @@ function groupFields(fields: FieldMeta[]) {
   return { main, amounts, notes };
 }
 
+/** The coordinates of a record (the first pair with both set), for its map. */
+function gpsOf(row: Row): [string, string] | undefined {
+  return GPS_PAIRS.find(([a, b]) => Number(row[a]) && Number(row[b]));
+}
+
+/** Fields as the form's sections, each at its form width; empty sections left out; fields of no section after. */
+function SectionedFields({ meta, row, fields }: { meta: ResourceMeta; row: Row; fields: FieldMeta[] }) {
+  const behaviour = FORM_BEHAVIOURS[meta.key]!;
+  const ctx = { creating: false, row, data: {}, touched: new Set<string>() };
+  const widths = { ...(typeof behaviour.widths === "function" ? behaviour.widths(row, ctx) : behaviour.widths), ...behaviour.detailWidths };
+  const byName = new Map(fields.map((f) => [f.name, f]));
+  const listed = new Set((behaviour.sections ?? []).flatMap((s) => s.fields));
+  // the section with the coordinates shows the map, set or not (centred on the place's name until they are)
+  const gps = GPS_PAIRS.find(([a]) => (behaviour.sections ?? []).some((s) => s.fields.includes(a)));
+  const filled = (f: FieldMeta) => f.type === "boolean" || Boolean(displayValue(row, f.name, f.type));
+  const groups = [
+    ...(behaviour.sections ?? []).map((s) => ({ title: s.title, names: s.fields, fields: s.fields.map((n) => byName.get(n)).filter(Boolean) as FieldMeta[] })),
+    { title: tr("Друго"), names: [] as string[], fields: fields.filter((f) => !listed.has(f.name) && !AUDIT.has(f.name) && filled(f)) },
+  ];
+  return (
+    <div className="stack">
+      {groups.map((g) => {
+        const map = gps && g.names.includes(gps[0]);
+        if (!map && !g.fields.some(filled)) return null;
+        return (
+          <Panel key={g.title} title={g.title}>
+            <dl className="dl form-grid">
+              {g.fields.map((f) => (
+                <div key={f.name} className={widths[f.name] ?? (["text", "json"].includes(f.type) ? "w-12" : "w-4")}>
+                  <dt>{f.label}</dt><dd className={f.type === "decimal" ? "num" : undefined}><FieldValue row={row} field={f} /></dd>
+                </div>
+              ))}
+            </dl>
+            {map ? <div className="detail-map"><MapPicker readOnly lat={row[gps[0]]} lng={row[gps[1]]} place={String(row.location ?? "")} /></div> : null}
+          </Panel>
+        );
+      })}
+      {meta.fields.filter((f) => f.type === "rows" && !(HANDLED_ROWS[meta.key] ?? []).includes(f.name)).map((f) => (
+        <Panel key={f.name} title={f.label} flush><RowsTable field={f} rows={(row[f.name] as Row[]) ?? []} /></Panel>
+      ))}
+    </div>
+  );
+}
+
 function FieldsPanel({ meta, row, fields }: { meta: ResourceMeta; row: Row; fields: FieldMeta[] }) {
+  if (FORM_BEHAVIOURS[meta.key]?.detailBySections) return <SectionedFields meta={meta} row={row} fields={fields} />;
   const { main, amounts, notes } = groupFields(fields);
   return (
     <div className="stack">
@@ -462,7 +507,9 @@ export function ResourceDetail({ meta, id, variant = "page", edit = false }: {
   const sValue = sField ? String(row[sField.name] ?? "") : "";
   const sLabel = sField ? displayValue(row, sField.name, sField.type) : "";
   const Custom = CUSTOM[meta.key];
-  const panelsFirst = PANELS_FIRST.has(meta.key);
+  const panelsWide = PANELS_WIDE.has(meta.key);
+  const panelsFirst = PANELS_FIRST.has(meta.key) || panelsWide;
+  const sectioned = Boolean(FORM_BEHAVIOURS[meta.key]?.detailBySections);
 
   const onDelete = async () => {
     const ok = await confirm({
@@ -535,24 +582,24 @@ export function ResourceDetail({ meta, id, variant = "page", edit = false }: {
         title={title}
         media={avatar ? <AvatarImage value={row[avatar.field]} name={avatar.name(row) || title} className="is-title" /> : undefined}
         status={sLabel ? <Badge tone={statusTone(sValue)}>{sLabel}</Badge> : null}
-        subtitle={meta.title_singular}
+        subtitle={PLAIN_HEADER.has(meta.key) ? undefined : meta.title_singular}
         actions={actionBar}
       >
-        {sField ? <div style={{ marginTop: 10 }}><Stepper field={sField} value={sValue} /></div> : null}
+        {sField && !PLAIN_HEADER.has(meta.key) ? <div style={{ marginTop: 10 }}><Stepper field={sField} value={sValue} /></div> : null}
       </PageHeader>
-      <Toolkit meta={meta} id={row.id} />
+      {PLAIN_HEADER.has(meta.key) ? null : <Toolkit meta={meta} id={row.id} />}
       {editForm}
       <Tabs<TabKey> value={tab} onChange={setTab} tabs={tabs} label={title} />
+      {tab === "details" && Custom && panelsWide ? <Custom meta={meta} row={row} /> : null}
       {tab === "details" ? (
         <div className="detail-grid">
           <div className="stack">
-            {Custom && panelsFirst ? <Custom meta={meta} row={row} /> : null}
+            {Custom && panelsFirst && !panelsWide ? <Custom meta={meta} row={row} /> : null}
             <FieldsPanel meta={meta} row={row} fields={fields} />
-            <LocationMap row={row} />
+            {sectioned ? null : <LocationMap row={row} />}
             {Custom && !panelsFirst ? <Custom meta={meta} row={row} /> : null}
           </div>
           <div className="detail-side">
-            <SideFacts meta={meta} row={row} />
             {childSpecs.length || ownTabs.length ? (
               <Panel title={tr("Поврзани записи")}>
                 <div className="stack-sm">
@@ -569,6 +616,7 @@ export function ResourceDetail({ meta, id, variant = "page", edit = false }: {
                 </div>
               </Panel>
             ) : null}
+            <SideFacts meta={meta} row={row} />
           </div>
         </div>
       ) : null}
@@ -586,7 +634,7 @@ export function ResourceDetail({ meta, id, variant = "page", edit = false }: {
 const GPS_PAIRS: [string, string][] = [["gps_latitude", "gps_longitude"], ["gps_lat", "gps_lng"]];
 
 function LocationMap({ row }: { row: Row }) {
-  const pair = GPS_PAIRS.find(([a, b]) => Number(row[a]) && Number(row[b]));
+  const pair = gpsOf(row);
   if (!pair) return null;
   return <Panel title={tr("Локација")} flush><MapPicker readOnly lat={row[pair[0]]} lng={row[pair[1]]} /></Panel>;
 }

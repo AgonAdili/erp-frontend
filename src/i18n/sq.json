@@ -6593,5 +6593,7 @@
 "Избери {0}": "Zgjidh {0}",
 "Ставка во {0}": "Zë në {0}",
 "Трошок/ед.": "Kosto/njësi",
-"Цена/ед.": "Çmimi/njësi"
+"Цена/ед.": "Çmimi/njësi",
+"Приближна локација според „{0}“; нема зачувани GPS координати.": "Vendndodhje e përafërt sipas “{0}”; nuk ka koordinata GPS të ruajtura.",
+"Нема зачувани GPS координати.": "Nuk ka koordinata GPS të ruajtura."
 }

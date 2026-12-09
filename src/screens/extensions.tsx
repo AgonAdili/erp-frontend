@@ -161,6 +161,7 @@ function ProjectOverview({ meta, row }: { meta: ResourceMeta; row: Row }) {
   const pctExec = value ? (executed / value) * 100 : 0;
   return (
     <div className="stack">
+      <div className="figures-5">
       <Kpis>
         <Kpi label={tr("Вредност на проектот")} value={formatWhole(value)} unit="MKD" sub={d.value_source || undefined} />
         <Kpi label={tr("Изведено (градежна книга)")} value={formatWhole(executed)} unit="MKD" sub={tr("{0} % од вредноста", formatNumber(pctExec, 1))} />
@@ -168,6 +169,7 @@ function ProjectOverview({ meta, row }: { meta: ResourceMeta; row: Row }) {
         <Kpi label={tr("Непредвидени работи")} value={formatWhole(d.unforeseen_total)} unit="MKD" tone={num(d.unforeseen_total) > 0 ? "attention" : undefined} />
         <Kpi label={tr("Активни инженери")} value={d.engineers_active} />
       </Kpis>
+      </div>
       <Panel title={tr("Извршување")} sub={tr("Изведено и фактурирано наспроти вредноста на проектот")}>
         <div className="stack-sm">
           <Bullet budget={value} actual={invoiced} committed={Math.max(0, executed - invoiced)} />
@@ -452,4 +454,10 @@ export const CUSTOM: Record<string, Extension> = {
 };
 
 /** Panels shown above the record's fields (they are what people open the record for). */
-export const PANELS_FIRST = new Set(["master_data.projects", "offers.boqs", "projects.boqs", "budget.budgets", "partners.partners", "accounting.asset_stocktake", "hr.payroll"]);
+/** Record pages with only the title and its status badge in their header: no kind of record, status steps or previous / next. */
+export const PLAIN_HEADER = new Set(["master_data.projects"]);
+
+/** Custom panels shown across the whole page above the fields and the side column (a project's figures). */
+export const PANELS_WIDE = new Set(["master_data.projects"]);
+
+export const PANELS_FIRST = new Set(["offers.boqs", "projects.boqs", "budget.budgets", "partners.partners", "accounting.asset_stocktake", "hr.payroll"]);

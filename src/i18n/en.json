@@ -6593,5 +6593,7 @@
 "Избери {0}": "Select {0}",
 "Ставка во {0}": "Item in {0}",
 "Трошок/ед.": "Cost/unit",
-"Цена/ед.": "Price/unit"
+"Цена/ед.": "Price/unit",
+"Приближна локација според „{0}“; нема зачувани GPS координати.": "Approximate location from “{0}”; no GPS coordinates saved.",
+"Нема зачувани GPS координати.": "No GPS coordinates saved."
 }

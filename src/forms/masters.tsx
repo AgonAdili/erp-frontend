@@ -88,6 +88,9 @@ const project: FormBehaviour = {
     start_date: "w-4", contract_deadline: "w-4", finish_date: "w-4", annex_value: "w-6", annex_deadline: "w-6",
     contract: "w-6", annex_contract: "w-6", location: "w-6", gps_lat: "w-3", gps_lng: "w-3",
   },
+  detailBySections: true,
+  // the company shows on the record's page (the form hides it with one company): the second row takes four
+  detailWidths: { role: "w-3", cost_center: "w-3", cost_center_code: "w-3", legal_entity: "w-3" },
   panels: [{
     after: tr("Локација"),
     render: (v, ctx) => (
