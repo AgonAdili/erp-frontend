@@ -374,11 +374,15 @@ export function RelatedSelect({
           disabled={disabled}
           value={open ? text : shown}
           placeholder={open ? shown || placeholder || t.searchPlaceholder : placeholder ?? t.choose}
-          onFocus={() => setOpen(true)}
+          // the list opens on a click, typing or ↓, not on focus alone: a dialog that focuses its first field, or
+          // tabbing through a form, must not drop a list over the fields below
           onClick={() => setOpen(true)}
           onChange={(e) => { setText(e.target.value); setOpen(true); setHighlight(0); }}
           onKeyDown={(e) => {
-            if (e.key === "ArrowDown") { setOpen(true); setHighlight((h) => Math.min(h + 1, rows.length - 1)); e.preventDefault(); }
+            if (e.key === "ArrowDown") {
+              if (!open) { setOpen(true); setHighlight(0); } else setHighlight((h) => Math.min(h + 1, rows.length - 1));
+              e.preventDefault();
+            }
             if (e.key === "ArrowUp") { setHighlight((h) => Math.max(h - 1, 0)); e.preventDefault(); }
             if (e.key === "Enter" && open && rows[highlight]) { pick(rows[highlight]); e.preventDefault(); }
             if (e.key === "Escape" && open) { setOpen(false); e.stopPropagation(); }

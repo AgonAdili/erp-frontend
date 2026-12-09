@@ -133,6 +133,13 @@ describe("payroll form", () => {
     expect((screen.getByLabelText(/amount_paid_in_cash/) as HTMLInputElement).value).toBe("8.000,00");
   });
 
+  it("puts employee, year and month on one row in the dialog", () => {
+    routes({});
+    wrap(<ResourceForm meta={PAYROLL} compact onSaved={() => undefined} />);
+    const width = (label: RegExp) => screen.getByLabelText(label).closest(".form-grid > *")?.className;
+    expect([width(/^employee/), width(/^year/), width(/^month/)]).toEqual(["w-6", "w-3", "w-3"]);
+  });
+
   it("fills the month's tolls and other costs, which can be changed and count in the total", async () => {
     const M = meta("hr.payroll", "/api/v1/hr/payroll/", [...PAYROLL.fields, fld("travel_expenses", "decimal")]);
     routes({
@@ -336,5 +343,26 @@ describe("record picker list", () => {
     await userEvent.click(await screen.findByRole("option", { name: "Ана Петрова" }));
     expect(picked).toHaveBeenCalledWith(1, expect.objectContaining({ id: 1 }));
     expect(closed).not.toHaveBeenCalled();
+  });
+
+  it("is focused but stays closed when a dialog opens on it, until clicked, typed in or ↓", async () => {
+    const { RelatedSelect } = await import("@/components/inputs");
+    const { Modal } = await import("@/components/ui");
+    routes({ "/api/v1/people/employees/": EMPLOYEES });
+    wrap(
+      <Modal title="Нова плата" onClose={vi.fn()}>
+        <RelatedSelect id="emp" related={{ endpoint: "/api/v1/people/employees/" }} value={null} onChange={vi.fn()} />
+      </Modal>,
+    );
+    const field = screen.getByRole("combobox");
+    await waitFor(() => expect(field).toHaveFocus());
+    expect(field).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    await userEvent.keyboard("{ArrowDown}");
+    expect(await screen.findByRole("option", { name: "Ана Петрова" })).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    await userEvent.keyboard("Мар");
+    expect(await screen.findByRole("listbox")).toBeInTheDocument();
   });
 });

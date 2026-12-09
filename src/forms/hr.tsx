@@ -43,6 +43,8 @@ const payroll: FormBehaviour = {
       "late_deduction_pay", "loan_deductions", "bailiff_deductions", "total_salary"] },
     { title: tr("Исплата"), fields: ["amount_paid_via_bank", "amount_paid_in_cash", "notes"] },
   ],
+  // employee and period on one row: the name gets half, year and month a quarter each
+  widths: { employee: "w-6", year: "w-3", month: "w-3" },
   defaults: () => {
     const d = new Date();
     return { year: d.getFullYear(), month: d.getMonth() + 1 };
