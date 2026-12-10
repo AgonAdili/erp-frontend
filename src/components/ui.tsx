@@ -393,14 +393,16 @@ export function Modal({ title, description, onClose, children, footer, size, eye
   );
 }
 
-export function Drawer({ title, onClose, children, actions, narrow }: {
+export function Drawer({ title, onClose, children, actions, narrow, wide }: {
   title: ReactNode; onClose: () => void; children: ReactNode; actions?: ReactNode; narrow?: boolean;
+  /** For a ledger card or another wide table. */
+  wide?: boolean;
 }) {
   return (
     <Dialog.Root open onOpenChange={(open) => { if (!open) onClose(); }}>
       <Dialog.Portal>
         <Dialog.Overlay className="overlay" />
-        <Dialog.Content className={`drawer${narrow ? " narrow" : ""}`} onOpenAutoFocus={(e) => e.preventDefault()} onEscapeKeyDown={keepOpenForPicker}>
+        <Dialog.Content className={`drawer${narrow ? " narrow" : ""}${wide ? " wide" : ""}`} onOpenAutoFocus={(e) => e.preventDefault()} onEscapeKeyDown={keepOpenForPicker}>
           <div className="drawer-head">
             <Dialog.Title asChild><h2 className="truncate">{title}</h2></Dialog.Title>
             <Dialog.Description className="sr-only">{title}</Dialog.Description>

@@ -62,13 +62,13 @@ function reportHints(v: Values, ctx: FormContext): Record<string, Hint | undefin
   const m = metricsOf(ctx);
   const out: Record<string, Hint | undefined> = {};
   if (ctx.creating && m && n(v.km_start) < m.odometer_km && m.category !== "EQUIPMENT") {
-    out.km_start = { tone: "danger", text: tr(`Помало од моменталната километража на возилото (${formatWhole(m.odometer_km)} km).`) };
+    out.km_start = { tone: "danger", text: tr("Помало од моменталната километража на возилото ({0} km).", formatWhole(m.odometer_km)) };
   }
   if (n(v.km_end) && n(v.km_start) && n(v.km_end) < n(v.km_start)) {
     out.km_end = { tone: "danger", text: tr("Крајната километража е помала од почетната.") };
   }
   if (m && !out.km_start && ctx.creating && m.category !== "EQUIPMENT") {
-    out.km_start = { tone: "info", text: tr(`Километража на возилото: ${formatWhole(m.odometer_km)} km`) };
+    out.km_start = { tone: "info", text: tr("Километража на возилото: {0} km", formatWhole(m.odometer_km)) };
   }
   return out;
 }
@@ -127,7 +127,8 @@ function openOrderHint(data: unknown, ctx: FormContext, what: string): Hint | un
   const others = ((data as OpenOrders | undefined)?.results ?? []).filter((o) => o.id !== ctx.row?.id);
   if (!others.length) return undefined;
   const o = others[0];
-  return { tone: "danger", text: tr(`За ${what} веќе постои незавршен патен налог (бр. ${o.display_number ?? o.order_number ?? o.id}). Претходниот патен налог мора прво да се затвори пред да се издаде нов.`) };
+  return { tone: "danger", text: tr("За {0} веќе постои незавршен патен налог (бр. {1}). Претходниот патен налог мора прво да се затвори пред да се издаде нов.",
+    what, o.display_number ?? o.order_number ?? o.id) };
 }
 
 const travelOrder: FormBehaviour = {
@@ -226,7 +227,7 @@ const maintenance: FormBehaviour = {
   rows: { items: lineTotal("quantity", "unit_price_mkd", "line_total_mkd") },
   show: ["line_total_mkd"],
   hidden: (name, _v, ctx) => (name === "odometer_km" && isEquipment(ctx)) || (name === "hours_meter" && metricsOf(ctx) !== undefined && !isEquipment(ctx)),
-  hints: odometerCheck("odometer_km", (val, odo) => tr(`Километражата (${val}) не може да биде помала од моменталната километража на возилото (${odo}).`)),
+  hints: odometerCheck("odometer_km", (val, odo) => tr("Километражата ({0}) не може да биде помала од моменталната километража на возилото ({1}).", val, odo)),
   filters: (name) => (name === "vendor" ? { vendor_category: "SERVICE" } : undefined),
   panels: [{ after: "items", render: (v) => <TotalsPanel parts={partsTotal(v.items, "line_total_mkd")} vat={VAT} /> }],
 };
@@ -271,7 +272,7 @@ const schedule: FormBehaviour = {
     if (isEquipment(ctx)) return name === "interval_km" || name === "last_service_km";
     return name === "interval_hours" || name === "last_service_hours";
   },
-  hints: odometerCheck("last_service_km", (val, odo) => tr(`Километражата од последниот сервис (${val}) не може да биде поголема од моменталната километража (${odo}).`)),
+  hints: odometerCheck("last_service_km", (val, odo) => tr("Километражата од последниот сервис ({0}) не може да биде поголема од моменталната километража ({1}).", val, odo)),
 };
 
 const vehicle: FormBehaviour = {

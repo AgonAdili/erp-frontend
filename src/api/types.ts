@@ -64,6 +64,8 @@ export interface Choice {
   label: string;
   /** What the option means, as a tooltip. */
   hint?: string;
+  /** Still labels stored values but is no longer offered for new ones (the form hides it unless it is the value). */
+  retired?: boolean;
 }
 
 export interface RelatedRef {

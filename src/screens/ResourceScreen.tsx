@@ -2,12 +2,12 @@
  * a dialog: `/new` is the list with the new record's dialog open over it, `/:id/edit` the record with its edit dialog
  * open. A form opened from somewhere else carries `from=` (where closing and saving return) and may prefill fields
  * from the link (`/hr/leaves/new?employee=12`) or copy a record (`?copy=42`). */
-import { useMemo } from "react";
+import { lazy, Suspense, useMemo, type ComponentType } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { ApiError } from "@/api/client";
 import type { ResourceMeta, Row } from "@/api/types";
-import { ErrorState, Skeleton, SkeletonRows } from "@/components/ui";
+import { ErrorState, Skeleton, SkeletonRows, Spinner } from "@/components/ui";
 import { t } from "@/i18n/mk";
 import { Page } from "@/layout/Page";
 import { endpointFor, routeFor, useInvalidateResource, useMeta, useRecord } from "@/meta/hooks";
@@ -16,6 +16,12 @@ import { Forbidden, NotFound } from "@/layout/NotFound";
 import { ResourceDetail } from "./ResourceDetail";
 import { editableFields, ResourceFormDialog } from "./ResourceForm";
 import { ResourceList } from "./ResourceList";
+
+/** Resources with their own full-page editor instead of the record page and the form dialog (the list stays
+ * generic): `/new`, `/:id` and `/:id/edit` open it. */
+const EDITORS: Record<string, ComponentType<{ meta: ResourceMeta; id?: string }>> = {
+  "accounting.journal_entries": lazy(async () => ({ default: (await import("./journalEntry")).JournalEntryEditor })),
+};
 
 /** Only in-app paths are followed (never an outside URL). */
 export function safeFrom(from: string | null): string | null {
@@ -77,6 +83,15 @@ export function ResourceScreen({ mode }: { mode: "list" | "new" | "detail" | "ed
   if (meta.error || !meta.data) return <Page><ErrorState heading error={meta.error} onRetry={() => void meta.refetch()} /></Page>;
   const m = meta.data;
   if (!m.permissions.view) return <Forbidden />;
+  const Editor = EDITORS[m.key];
+  if (Editor && mode !== "list") {
+    if (mode === "new" && !m.permissions.add) return <Forbidden />;
+    return (
+      <div className="ea-page" key={`${mode}-${id ?? "new"}`}>
+        <Suspense fallback={<Spinner />}><Editor meta={m} id={mode === "new" ? undefined : id} /></Suspense>
+      </div>
+    );
+  }
   if (mode === "new") return m.permissions.add ? <NewRecord meta={m} endpoint={endpoint} /> : <Forbidden />;
   if (mode === "edit" && id) {
     if (!m.permissions.edit) return <Forbidden />;

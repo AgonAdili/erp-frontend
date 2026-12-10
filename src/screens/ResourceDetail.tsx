@@ -169,7 +169,7 @@ function When({ at }: { at: string }) {
   return <time dateTime={at} title={formatDateTime(at)}>{formatRelative(at)}</time>;
 }
 
-function Activity({ meta, row }: { meta: ResourceMeta; row: Row }) {
+export function Activity({ meta, row }: { meta: ResourceMeta; row: Row }) {
   const qc = useQueryClient();
   const toast = useToast();
   const commentsPath = `/records/${meta.model}/${row.id}/comments/`;
@@ -256,7 +256,7 @@ function useAttachments(meta: ResourceMeta, row: Row) {
   return { path, q: useQuery({ queryKey: ["attachments", path], queryFn: () => api.get<AttachmentRow[]>(path) }) };
 }
 
-function Attachments({ meta, row, canEdit }: { meta: ResourceMeta; row: Row; canEdit: boolean }) {
+export function Attachments({ meta, row, canEdit }: { meta: ResourceMeta; row: Row; canEdit: boolean }) {
   const { path, q } = useAttachments(meta, row);
   const qc = useQueryClient();
   const toast = useToast();

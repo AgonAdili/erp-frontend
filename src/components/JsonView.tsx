@@ -22,6 +22,12 @@ const LABELS: Record<string, string> = {
   description: tr("Опис"), period: tr("Период"), entity: tr("Правно лице"), currency: tr("Валута"), vat: tr("ДДВ"), net: tr("Нето"), gross: tr("Бруто"),
   current: tr("Тековно"), not_due: tr("Не е доспеано"), due_date: tr("Доспева"), days: tr("Денови"), buckets: tr("Периоди"),
   label: tr("Опис"), created: tr("Креирани"), skipped: tr("Прескокнати"), updated: tr("Ажурирани"), errors: tr("Грешки"),
+  // chart import and accounting configuration check (Книжење phase 1)
+  severity: tr("Сериозност"), source: tr("Извор"), setting: tr("Поставка"), purpose: tr("Намена"), problem: tr("Проблем"),
+  issue: tr("Проблем"), note: tr("Забелешка"), warnings: tr("Предупредувања"), unchanged: tr("Непроменети"),
+  deactivated: tr("Деактивирани"), unnamed: tr("Без назив"), blank_rows: tr("Празни редови"), dry_run: tr("Проба"),
+  posting_disagreements: tr("Несогласувања со PANTHEON"), unclassified: tr("Без правило за класа"),
+  pantheon_posting_flag: tr("Дозв. книжење (PANTHEON)"), is_posting_account: tr("Аналитичко конто"),
 };
 
 function label(key: string): string {

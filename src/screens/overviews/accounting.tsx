@@ -54,7 +54,7 @@ export function AccountingOverview() {
                   actions={<Link to="/accounting/fiscal-periods" className="panel-link">{tr("Периоди")}</Link>}>
                   <div className="stack">
                     <div className="row-tight"><span className="num figure-lg">{tasks.done}</span>
-                      <span className="muted">од {tasks.total} задачи завршени</span></div>
+                      <span className="muted">{tr("од {0} задачи завршени", tasks.total)}</span></div>
                     <Meter value={tasks.done} max={tasks.total || 1} label={tr("Затворање на месецот")} />
                     <dl className="fact-list">
                       <div><dt>{tr("Обврски кон добавувачи")}</dt><dd className="num">{formatMoney(d.payables.open)}</dd></div>

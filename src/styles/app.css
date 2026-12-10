@@ -126,6 +126,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--ea-brand); wid
 .dialog-foot { display: flex; justify-content: flex-end; gap: var(--ea-sp-2); padding: 12px 20px; border-top: 1px solid var(--ea-line); background: var(--ea-subtle); border-radius: 0 0 var(--ea-r-card) var(--ea-r-card); flex-wrap: wrap; }
 .drawer { position: fixed; z-index: 71; top: 0; right: 0; bottom: 0; width: min(720px, 100vw); background: var(--ea-bg); display: flex; flex-direction: column; animation: drawer-in .22s var(--ea-ease); border-left: 1px solid var(--ea-line); }
 .drawer.narrow { width: min(460px, 100vw); }
+.drawer.wide { width: min(1180px, 100vw); }
 .drawer-head { display: flex; align-items: center; gap: var(--ea-sp-2); padding: 12px var(--ea-sp-4); border-bottom: 1px solid var(--ea-line); background: var(--ea-surface); }
 .drawer-head h2 { flex: 1; font-size: var(--ea-fs-18); min-width: 0; }
 .drawer-body { flex: 1; overflow: auto; padding: var(--ea-sp-4); }
@@ -769,3 +770,66 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--ea-brand); }
   .figures-5 > .ea-figures { grid-template-columns: minmax(0, 1fr); }
   .figures-5 > .ea-figures > *, .figures-5 > .ea-figures > :nth-child(n + 4) { grid-column: 1 / -1; }
 }
+
+/* Налог за книжење (screens/journalEntry.tsx) */
+.je-dirty { display: inline-block; margin-top: 6px; font-size: var(--ea-fs-12); color: var(--ea-caution); }
+.je-totals { display: flex; flex-wrap: wrap; gap: var(--ea-sp-2); }
+.je-totals > div { display: flex; flex-direction: column; gap: 2px; min-width: 150px; padding: var(--ea-sp-2) var(--ea-sp-3); border: 1px solid var(--ea-line); border-radius: var(--ea-r-2, 8px); background: var(--ea-surface); }
+.je-totals > div > span { font-size: var(--ea-fs-12); color: var(--ea-text-2); }
+.je-totals > div > strong { font-size: var(--ea-fs-16, 16px); font-variant-numeric: tabular-nums; }
+.je-totals > .is-even { border-color: var(--ea-go); } .je-totals > .is-even strong { color: var(--ea-go); }
+.je-totals > .is-off { border-color: var(--ea-stop); } .je-totals > .is-off strong { color: var(--ea-stop); }
+.je-grid { max-height: 60vh; }
+.je-grid td { vertical-align: middle; padding: 2px 4px; }
+.je-grid .je-pos { width: 44px; color: var(--ea-text-2); }
+.je-grid tbody tr { cursor: default; }
+.je-grid tr.is-checked > td { box-shadow: inset 0 0 0 9999px color-mix(in srgb, var(--ea-brand) 6%, transparent); }
+.je-grid .combo, .je-grid .form-control { min-width: 0; }
+.je-keys { padding: var(--ea-sp-2) var(--ea-sp-4); margin: 0; border-top: 1px solid var(--ea-line); }
+.je-group { border: 0; padding: 0; margin: 0; }
+.je-group > legend { margin-bottom: var(--ea-sp-2); font-weight: var(--ea-fw-semibold); }
+.je-cols { min-width: 280px; max-height: 60vh; overflow: auto; padding: var(--ea-sp-2); }
+.je-cols ul { list-style: none; margin: 0; padding: 0; }
+.je-cols .grow { flex: 1; }
+.je-card td { white-space: nowrap; }
+.je-card td.je-card-desc { white-space: normal; min-width: 200px; }
+.je-card-open > td { background: var(--ea-subtle); font-weight: var(--ea-fw-semibold); }
+/* Затворање: the two sides next to each other, the totals and the action under them */
+.je-match { display: grid; grid-template-columns: 1fr 1fr; gap: 0; }
+.je-match > section + section { border-left: 1px solid var(--ea-line); }
+@media (max-width: 1100px) { .je-match { grid-template-columns: 1fr; } .je-match > section + section { border-left: 0; border-top: 1px solid var(--ea-line); } }
+.je-match-title { font-size: var(--ea-fs-14); font-weight: var(--ea-fw-semibold); margin: 0; padding: 10px 12px 6px; }
+.je-match > section > p { padding: 0 12px 12px; margin: 0; }
+.je-match-amt { width: 140px; }
+.je-match-amt input { text-align: right; }
+.je-match-foot { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px; }
+.je-match-foot > span { white-space: nowrap; padding-bottom: 8px; }
+.je-match-foot .form-group, .je-match-foot .ea-field { margin: 0; }
+
+/* Автоматско книжење (Книжење phase 4) */
+.ap-grid { display: grid; grid-template-columns: minmax(280px, 2fr) 3fr; gap: 16px; align-items: start; }
+@media (max-width: 1100px) { .ap-grid { grid-template-columns: 1fr; } }
+.ap-types { border: 0; margin: 12px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.ap-types legend { font-size: var(--ea-fs-12); font-weight: var(--ea-fw-semibold); margin-bottom: 6px; padding: 0; }
+.ap-rounding { margin-top: 12px; border-top: 1px solid var(--ea-line); padding-top: 10px; }
+.ap-rounding > summary { cursor: pointer; font-size: var(--ea-fs-14); font-weight: var(--ea-fw-semibold); margin-bottom: 10px; }
+.ap-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 16px 0; }
+.ap-totals { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+@media (max-width: 800px) { .ap-totals { grid-template-columns: 1fr; } }
+.ap-total { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 20px; padding: 10px 14px;
+  border: 1px solid var(--ea-line); border-radius: 8px; background: var(--ea-surface); }
+.ap-total .ea-eyebrow { flex-basis: 100%; }
+.ap-tabs { padding: 8px 12px 0; }
+.ap-lines > td { background: var(--ea-subtle); padding-top: 4px; padding-bottom: 8px; }
+.ap-lines table { background: var(--ea-surface); }
+.ap-errors { margin: 0; padding-left: 18px; }
+.ap-errors li + li { margin-top: 4px; }
+
+/* Period-end dialogs (Книжење phase 5) */
+.pe-caption { caption-side: top; text-align: left; font-weight: var(--ea-fw-semibold); padding: 4px 0 8px; }
+.pe-scroll { max-height: 360px; overflow: auto; }
+.pe-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.pe-step { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border: 1px solid var(--ea-line); border-radius: 8px; }
+.pe-step-n { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
+  border: 1px solid var(--ea-line); font-weight: var(--ea-fw-semibold); }
+.pe-step-body { flex: 1; display: grid; gap: 4px; }

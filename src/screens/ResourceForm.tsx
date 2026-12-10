@@ -361,12 +361,16 @@ export function ResourceForm({
     // descriptions of the options, from the form (a copy: the field metadata is shared)
     const decorate = behaviour?.options?.[f0.name];
     // help "" from the form removes the server's description
-    const f: FieldMeta = behaviour?.labels?.[f0.name] || behaviour?.help?.[f0.name] !== undefined || mustFill || narrowed || decorate
+    const fm: FieldMeta = behaviour?.labels?.[f0.name] || behaviour?.help?.[f0.name] !== undefined || mustFill || narrowed || decorate
       ? { ...f0, label: behaviour?.labels?.[f0.name] ?? f0.label, help_text: behaviour?.help?.[f0.name] ?? f0.help_text,
         required: f0.required || mustFill, nullable: mustFill ? false : f0.nullable,
         choices: (narrowed ?? f0.choices)?.map((c) => (decorate ? { ...c, ...decorate[String(c.value)] } : c)),
         type: narrowed ? "choice" : f0.type }
       : f0;
+    // a retired option is offered only when it is already the value
+    const f: FieldMeta = fm.choices?.some((c) => c.retired)
+      ? { ...fm, choices: fm.choices.filter((c) => !c.retired || String(c.value) === String(values[f0.name] ?? "")) }
+      : fm;
     const id = `fld-${f.name}`;
     const hint = hints[f.name];
     const err = error?.fieldError(f.name) ?? (hint && (hint.tone === "danger" || hint.block) ? hint.text as string : undefined);

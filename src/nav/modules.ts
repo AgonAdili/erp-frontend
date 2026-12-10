@@ -109,9 +109,11 @@ export const NAV_RAW: NavGroup[] = [
   },
   {
     key: "accounting", label: tr("Сметководство"), icon: icon("card-linear"), section: tr("Финансии"), module: "accounting", segments: ["accounting"],
-    links: [{ to: "/accounting", label: tr("Преглед"), code: "accounting.dashboard.view", overview: true }],
+    links: [{ to: "/accounting", label: tr("Преглед"), code: "accounting.dashboard.view", overview: true },
+      { to: "/accounting/matching", label: tr("Затворање ставки"), code: "accounting.journal_entries.view" },
+      { to: "/accounting/auto-posting", label: tr("Автоматско книжење"), code: "accounting.auto_posting.view" }],
     primary: ["accounting/journal-entries", "accounting/ledger", "accounting/accounts", "accounting/fiscal-periods",
-      "accounting/close-tasks", "accounting/vat-entries", "accounting/tax-periods"],
+      "accounting/close-tasks", "accounting/vat-entries", "accounting/tax-periods", "accounting/compensations"],
   },
   {
     key: "partners", label: tr("Партнери"), icon: icon("users-group-two-rounded-linear"), section: tr("Податоци и управување"), module: "partners", segments: ["partners"],

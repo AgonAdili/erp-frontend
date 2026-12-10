@@ -72,7 +72,8 @@ const payroll: FormBehaviour = {
     "base_salary", "overtime_pay", "meal_expenses", "loan_deductions", "bailiff_deductions", "late_deduction_pay")
     ? payrollTotal(v) : undefined),
   hints: (v) => (n(v.amount_paid_via_bank) > n(v.total_salary) && n(v.total_salary) >= 0
-    ? { amount_paid_via_bank: { tone: "warning", text: tr(`Преку банка е повеќе од вкупната плата; разликата (${formatMoney(n(v.amount_paid_via_bank) - n(v.total_salary))}) се води како аванс.`) } }
+    ? { amount_paid_via_bank: { tone: "warning", text: tr("Преку банка е повеќе од вкупната плата; разликата ({0}) се води како аванс.",
+      formatMoney(n(v.amount_paid_via_bank) - n(v.total_salary))) } }
     : {}),
   help: {
     bonuses: tr("Додавање бонуси ја зголемува вкупната плата."),

@@ -1059,3 +1059,22 @@ describe("date field", () => {
     expect(closed).not.toHaveBeenCalled();
   });
 });
+
+describe("retired choices", () => {
+  const METHOD = fld("method", "choice", { choices: [{ value: "BANK", label: "Банка" },
+    { value: "COMPENSATION", label: "Компензација", retired: true }, { value: "OTHER", label: "Друго" }] });
+  const RECEIPTS = meta("finance.receipts", "/api/v1/receivables/receipts/", [METHOD]);
+  const options = () => Array.from((screen.getByLabelText("method") as HTMLSelectElement).options).map((o) => o.value);
+
+  it("are not offered for a new record", () => {
+    routes({});
+    wrap(<ResourceForm meta={RECEIPTS} onSaved={() => undefined} />);
+    expect(options()).toEqual(["", "BANK", "OTHER"]);
+  });
+
+  it("stay on a record that already has them", () => {
+    routes({});
+    wrap(<ResourceForm meta={RECEIPTS} defaults={{ method: "COMPENSATION" }} onSaved={() => undefined} />);
+    expect(options()).toContain("COMPENSATION");
+  });
+});

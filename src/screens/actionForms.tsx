@@ -16,6 +16,7 @@ import { useMeta } from "@/meta/hooks";
 import { tr } from "@/i18n";
 
 import { ResourceForm } from "./ResourceForm";
+import { FxRevaluation, OpeningBalanceImport, TemplateCalculate, YearEnd } from "./periodEnd";
 
 export interface ActionFormProps {
   meta: ResourceMeta;
@@ -359,4 +360,10 @@ export const ACTION_FORMS: Record<string, ComponentType<ActionFormProps>> = {
   "procurement.purchase_orders:receive": ReceiveGoods,
   "fleet.travel_orders:complete": CompleteTravelOrder,
   "hr.payroll:generate": GeneratePayrolls,
+  // Книжење phase 5
+  "accounting.posting_templates:calculate": TemplateCalculate,
+  "accounting.journal_entries:opening_balance": OpeningBalanceImport,
+  "accounting.fiscal_years:year_end": YearEnd,
+  // Книжење phase 6
+  "accounting.journal_entries:fx_revaluation": FxRevaluation,
 };

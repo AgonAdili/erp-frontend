@@ -47,7 +47,7 @@ export function TotalsPanel({ parts, vat }: { parts: number; vat: number }) {
   return (
     <Figures items={[
       [tr("Вкупно ставки"), mkd(parts)],
-      [tr(`ДДВ ${Math.round(vat * 100)}%`), mkd(tax)],
+      [tr("ДДВ {0}%", Math.round(vat * 100)), mkd(tax)],
       [tr("Вкупно со ДДВ"), <strong key="g">{mkd(parts + tax)}</strong>],
     ]} />
   );

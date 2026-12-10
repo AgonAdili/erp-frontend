@@ -27,6 +27,7 @@ import { routeFor, useInvalidateResource, useList } from "@/meta/hooks";
 import { ActionButton, actionKind } from "./actions";
 import { ResourceDetail } from "./ResourceDetail";
 import { ResourceFormDialog } from "./ResourceForm";
+import { FULL_PAGE_EDITORS } from "./editors";
 import { tr } from "@/i18n";
 
 const RESERVED = new Set(["page", "page_size", "search", "ordering", "from"]);
@@ -227,7 +228,7 @@ export function ResourceList({ meta, baseQuery, embedded, headerExtra }: {
   const invalidate = useInvalidateResource(meta.endpoint);
   const [creating, setCreating] = useState(false);
   // a new record is filled in a dialog over the list (as the employee is)
-  const openNew = () => setCreating(true);
+  const openNew = () => (FULL_PAGE_EDITORS.has(meta.key) ? navigate(`${route}/new`) : setCreating(true));
   const searchRef = useRef<HTMLInputElement>(null);
   const tableRef = useRef<HTMLTableSectionElement>(null);
   const [searchText, setSearchText] = useState(state.get("search") ?? "");

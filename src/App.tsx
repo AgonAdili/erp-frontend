@@ -44,6 +44,8 @@ const FinanceOverview = named(() => import("@/screens/overviews/finance"), "Fina
 const PayablesOverview = named(() => import("@/screens/overviews/finance"), "PayablesOverview");
 const ReceivablesOverview = named(() => import("@/screens/overviews/finance"), "ReceivablesOverview");
 const AccountingOverview = named(() => import("@/screens/overviews/accounting"), "AccountingOverview");
+const MatchingScreen = named(() => import("@/screens/matching"), "MatchingScreen");
+const AutoPostingScreen = named(() => import("@/screens/autoPosting"), "AutoPostingScreen");
 const PartnersOverview = named(() => import("@/screens/overviews/partners"), "PartnersOverview");
 const DmsOverview = named(() => import("@/screens/overviews/dms"), "DmsOverview");
 const Analytics = named(() => import("@/screens/overviews/analytics"), "Analytics");
@@ -114,6 +116,8 @@ function Shell() {
             <Route path="/payables" element={<PayablesOverview />} />
             <Route path="/receivables" element={<ReceivablesOverview />} />
             <Route path="/accounting" element={<AccountingOverview />} />
+            <Route path="/accounting/matching" element={<MatchingScreen />} />
+            <Route path="/accounting/auto-posting" element={<AutoPostingScreen />} />
             <Route path="/partners" element={<PartnersOverview />} />
             <Route path="/dms" element={<DmsOverview />} />
             <Route path="/analytics" element={<Analytics />} />

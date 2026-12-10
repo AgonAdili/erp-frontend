@@ -459,7 +459,7 @@ function useFloatingList(open: boolean, anchor: RefObject<HTMLElement | null>, f
 
 /** Search-as-you-type picker over the related resource's list endpoint (?search=). */
 export function RelatedSelect({
-  related, value, onChange, disabled, initialLabel, invalid, id, placeholder, filters,
+  related, value, onChange, disabled, initialLabel, invalid, id, placeholder, filters, selectOnTab,
 }: {
   related?: RelatedRef;
   value: number | null;
@@ -470,6 +470,9 @@ export function RelatedSelect({
   id?: string;
   placeholder?: string;
   filters?: Query;
+  /** Tab takes the highlighted option of a typed search (fast grid entry: type the code, Tab on), once the list
+   * shows the results of what was typed. */
+  selectOnTab?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
@@ -547,7 +550,10 @@ export function RelatedSelect({
             if (e.key === "ArrowUp") { setHighlight((h) => Math.max(h - 1, 0)); e.preventDefault(); }
             if (e.key === "Enter" && open && rows[highlight]) { pick(rows[highlight]); e.preventDefault(); }
             if (e.key === "Escape" && open) { setOpen(false); e.stopPropagation(); }
-            if (e.key === "Tab") setOpen(false);
+            if (e.key === "Tab") {
+              const current = selectOnTab && open && text && search === text && !options.isFetching ? rows[highlight] : undefined;
+              if (current) pick(current); else setOpen(false);
+            }
           }}
         />
         {value && !disabled ? (
