@@ -370,13 +370,14 @@ const holiday: FormBehaviour = {
 };
 
 const rateSet: FormBehaviour = {
-  // one full row per topic: from when and where it comes from; the income tax; the base of the contributions
+  // in halves like the employee: from when beside its description, the gazette it comes from across; the income tax
+  // rate beside the allowance; the three amounts of the contribution base in one row
   sections: [
     { title: tr("Важење"), fields: ["effective_from", "label", "source"] },
     { title: tr("Данок на доход"), fields: ["income_tax_rate", "personal_allowance"] },
     { title: tr("Основица за придонеси"), fields: ["average_salary", "min_base", "max_base"] },
   ],
-  widths: { effective_from: "w-4", label: "w-4", source: "w-4", income_tax_rate: "w-6", personal_allowance: "w-6",
+  widths: { effective_from: "w-6", label: "w-6", source: "w-12", income_tax_rate: "w-6", personal_allowance: "w-6",
     average_salary: "w-4", min_base: "w-4", max_base: "w-4" },
   help: { average_salary: tr("Просечна бруто плата во државата.") },
 };

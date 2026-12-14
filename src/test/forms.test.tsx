@@ -286,7 +286,7 @@ describe("holiday form", () => {
 });
 
 describe("rate set form", () => {
-  it("lays the dialog out one full row per topic", () => {
+  it("lays the dialog out in halves: the date beside the description, the source across", () => {
     const RATES = meta("hr.rate_sets", "/api/v1/hr/rate-sets/", [
       fld("effective_from", "date", { required: true }), fld("label", "string", { max_length: 120 }),
       fld("income_tax_rate", "decimal"), fld("personal_allowance", "decimal"), fld("average_salary", "decimal"),
@@ -296,7 +296,7 @@ describe("rate set form", () => {
     wrap(<ResourceForm meta={RATES} compact onSaved={() => undefined} />);
     const rows = ["Важење", "Данок на доход", "Основица за придонеси"].map((name) =>
       [...screen.getByRole("region", { name }).querySelectorAll(".form-grid > *")].map((el) => el.className));
-    expect(rows).toEqual([["w-4", "w-4", "w-4"], ["w-6", "w-6"], ["w-4", "w-4", "w-4"]]);
+    expect(rows).toEqual([["w-6", "w-6", "w-12"], ["w-6", "w-6"], ["w-4", "w-4", "w-4"]]);
   });
 });
 
@@ -423,10 +423,10 @@ describe("budget form", () => {
     const fetchMock = routes({ "/api/v1/budget/budgets/": { id: 1 } });
     wrap(<ResourceForm meta={BUDGETS} defaults={{ project: 3 }} compact onSaved={() => undefined} />);
     const width = (label: RegExp) => screen.getByLabelText(label).closest(".form-grid > *")?.className;
-    expect([width(/^project/), width(/^total_budget/), width(/^alert_threshold/)]).toEqual(["w-6", "w-3", "w-3"]);
+    expect([width(/^project/), width(/^total_budget/), width(/^alert_threshold/)]).toEqual(["w-12", "w-6", "w-6"]);
     expect(screen.queryByText("{категорија: износ}")).not.toBeInTheDocument();
     const cats = screen.getByText("По категории").parentElement!;
-    expect(cats.querySelectorAll(".form-grid > .w-4")).toHaveLength(6);
+    expect(cats.querySelectorAll(".form-grid > .w-6")).toHaveLength(6);
     await userEvent.type(screen.getByLabelText(/^total_budget/), "100000");
     await userEvent.type(screen.getByLabelText("Материјали"), "60000");
     await userEvent.type(screen.getByLabelText("Работна сила"), "30000");
@@ -678,7 +678,8 @@ describe("project documents as in fleet_hr", () => {
     });
     wrap(<ResourceForm meta={PAGES} defaults={{ book: 6 }} compact onSaved={() => undefined} />);
     await waitFor(() => expect((screen.getByLabelText(/^page/) as HTMLInputElement).value).toBe("3"));
-    expect((screen.getByLabelText("Страна број") as HTMLInputElement).value).toBe("3");
+    // a new page's number is typed once: its read-only copy is shown only on a saved page
+    expect(screen.queryByLabelText("Страна број")).toBeNull();
     await waitFor(() => expect((screen.getByLabelText("Надзор") as HTMLInputElement).value).toBe("Н. Надзор (Надзор ДОО)"));
     expect((screen.getByLabelText("Книга број") as HTMLInputElement).value).toBe("1");
     expect((screen.getByLabelText("Адреса и назив на градилиште") as HTMLInputElement).value).toBe("Тетово, ул. 1");

@@ -74,15 +74,23 @@ function reportHints(v: Values, ctx: FormContext): Record<string, Hint | undefin
 }
 
 const dailyReport: FormBehaviour = {
+  // in halves like the employee: date and vehicle, driver and project, the "active" switch beside the status; the
+  // meters two by two; fuel as it is read (supplier and litres, price and total) then the other costs; the defects
+  // across, the incident switch beside its estimate, the photo across
   sections: [
-    { title: tr("Основни податоци"), fields: ["date", "vehicle", "is_active", "driver", "project", "legal_entity"] },
+    { title: tr("Основни податоци"), fields: ["date", "vehicle", "driver", "project", "is_active", "status", "legal_entity"] },
     { title: tr("Километража"), fields: ["km_start", "km_end", "km_worked", "calculated_consumption"] },
     { title: tr("Моточасови"), fields: ["hours_start", "hours_end", "hours_worked", "consumption_by_hours"] },
-    { title: tr("Гориво и трошоци"), fields: ["fuel_liters", "price_per_liter", "fuel_vendor", "total_fuel_price_mkd",
+    { title: tr("Гориво и трошоци"), fields: ["fuel_vendor", "fuel_liters", "price_per_liter", "total_fuel_price_mkd",
       "paytoll_mkd", "additional_expenses_mkd"] },
     { title: tr("Дефекти и инциденти"), fields: ["defects", "has_incident", "incident_cost_estimate_mkd", "report_photo"] },
-    { title: tr("Статус"), fields: ["status"] },
   ],
+  // a switch whose neighbour is hidden (the status of an idle vehicle, the estimate without an incident) takes the row
+  widths: (v) => ({
+    date: "w-6", vehicle: "w-6", driver: "w-6", project: "w-6", status: "w-6", is_active: v.is_active ? "w-6" : "w-12",
+    has_incident: v.has_incident && v.is_active ? "w-6" : "w-12", incident_cost_estimate_mkd: "w-6", defects: "w-12",
+    report_photo: "w-12",
+  }),
   defaults: () => ({ is_active: true, date: todayISO() }),
   lookups: [{
     ...metricsLookup,
@@ -114,9 +122,12 @@ const dailyReport: FormBehaviour = {
 
 // ---------- travel order ----------
 
-const ORDER_RECAP = ["total_km", "fuel_total_liters_with_stock", "fuel_estimated_remaining_liters",
-  "fuel_avg_consumption_per_100km", "goods_transports_summary", "fuel_total_cost_mkd", "other_cash_costs_mkd",
-  "per_diem_total_mkd", "performed_transports", "other_transport_for_business"];
+// the recap as it is read: km and fuel two by two, the three amounts in a row; the transports made, each across
+const RECAP_FIGURES = ["total_km", "fuel_total_liters_with_stock", "fuel_estimated_remaining_liters",
+  "fuel_avg_consumption_per_100km", "fuel_total_cost_mkd", "other_cash_costs_mkd", "per_diem_total_mkd"];
+const RECAP_TRANSPORTS = ["goods_transports_summary", "performed_transports", "other_transport_for_business"];
+const ORDER_RECAP = [...RECAP_FIGURES, ...RECAP_TRANSPORTS];
+// the second side: start (A) beside end (B) for date, time and place, then the cargo beside the km
 const ORDER_PAGE2 = ["transport_start_date", "transport_end_date", "transport_start_time", "transport_end_time",
   "start_location", "end_location", "cargo_total", "second_page_km", "work_time_by_destinations", "notes_second_page"];
 
@@ -132,12 +143,36 @@ function openOrderHint(data: unknown, ctx: FormContext, what: string): Hint | un
 }
 
 const travelOrder: FormBehaviour = {
+  // in halves like the employee: date and starting place, route and project; the carrier's name and seat; driver
+  // beside vehicle, the kind of transport beside the vehicle's capacity (both given), the crew across; on a saved
+  // order the recap and the second side
   sections: [
-    { title: tr("Патен налог"), fields: ["issue_date", "place_issued", "transport_type", "company_name", "company_address", "legal_entity"] },
-    { title: tr("Возач, возило и проект"), fields: ["driver", "crew_members", "route", "project", "vehicle", "vehicle_loading_capacity_kg"] },
-    { title: tr("Рекапитулација"), fields: ORDER_RECAP },
+    { title: tr("Патен налог"), fields: ["issue_date", "place_issued", "route", "project", "legal_entity"] },
+    { title: tr("Превозник"), fields: ["company_name", "company_address"] },
+    { title: tr("Возач и возило"), fields: ["driver", "vehicle", "transport_type", "vehicle_loading_capacity_kg", "crew_members"] },
+    { title: tr("Рекапитулација"), fields: RECAP_FIGURES },
+    { title: tr("Остварени превози"), fields: RECAP_TRANSPORTS },
     { title: tr("Втора страна"), fields: ORDER_PAGE2 },
   ],
+  widths: {
+    issue_date: "w-6", place_issued: "w-6", route: "w-6", project: "w-6", company_name: "w-6", company_address: "w-6",
+    driver: "w-6", vehicle: "w-6", transport_type: "w-6", vehicle_loading_capacity_kg: "w-6", crew_members: "w-12",
+    total_km: "w-6", fuel_total_liters_with_stock: "w-6", fuel_estimated_remaining_liters: "w-6",
+    fuel_avg_consumption_per_100km: "w-6", fuel_total_cost_mkd: "w-4", other_cash_costs_mkd: "w-4", per_diem_total_mkd: "w-4",
+    goods_transports_summary: "w-12", performed_transports: "w-12", other_transport_for_business: "w-12",
+    transport_start_date: "w-6", transport_end_date: "w-6", transport_start_time: "w-6", transport_end_time: "w-6",
+    start_location: "w-6", end_location: "w-6", cargo_total: "w-6", second_page_km: "w-6",
+    work_time_by_destinations: "w-12", notes_second_page: "w-12",
+  },
+  // labels that would wrap beside a one-line neighbour (and push its input out of line) said shorter in the form
+  labels: {
+    fuel_estimated_remaining_liters: tr("Проценета залиха на гориво по завршување на превоз"),
+    fuel_total_cost_mkd: tr("Вкупен трошок за гориво (денари)"),
+    other_cash_costs_mkd: tr("Други трошоци во готово (денари)"),
+    per_diem_total_mkd: tr("Пресметани дневници (денари)"),
+    // the printed form's capitals would repeat the section's title
+    performed_transports: tr("Сите остварени превози"),
+  },
   defaults: () => ({ issue_date: todayISO() }),
   show: ["vehicle_loading_capacity_kg", "transport_type"],
   lookups: [
@@ -209,9 +244,13 @@ function odometerCheck(field: "odometer_km" | "last_service_km", text: (val: num
 }
 
 const maintenance: FormBehaviour = {
+  // in halves like the employee: date and status, the vehicle beside its meter reading, the kind of service beside the
+  // project it is charged to; the supplier beside its invoice number, payment status beside the amount, the photo
+  // across; the notes; the lines and their totals
   sections: [
-    { title: tr("Основни податоци"), fields: ["date", "vehicle", "service_type", "odometer_km", "hours_meter", "project", "vendor", "status", "legal_entity"] },
-    { title: tr("Фактура и плаќање"), fields: ["invoice_number", "invoice_photo", "payment_status", "amount_paid_mkd"] },
+    { title: tr("Основни податоци"), fields: ["date", "status", "vehicle", "odometer_km", "hours_meter", "service_type", "project",
+      "legal_entity"] },
+    { title: tr("Фактура и плаќање"), fields: ["vendor", "invoice_number", "payment_status", "amount_paid_mkd", "invoice_photo"] },
     { title: tr("Белешки"), fields: ["notes"] },
   ],
   defaults: () => ({ date: todayISO() }),
@@ -226,18 +265,23 @@ const maintenance: FormBehaviour = {
   }],
   rows: { items: lineTotal("quantity", "unit_price_mkd", "line_total_mkd") },
   show: ["line_total_mkd"],
-  hidden: (name, _v, ctx) => (name === "odometer_km" && isEquipment(ctx)) || (name === "hours_meter" && metricsOf(ctx) !== undefined && !isEquipment(ctx)),
+  // one meter beside the vehicle: km until the vehicle is known to be machinery (as the vehicle form), then hours; the
+  // other keeps its value (a hidden field is still sent as it is)
+  hidden: (name, _v, ctx) => (name === "odometer_km" && isEquipment(ctx)) || (name === "hours_meter" && !isEquipment(ctx)),
   hints: odometerCheck("odometer_km", (val, odo) => tr("Километражата ({0}) не може да биде помала од моменталната километража на возилото ({1}).", val, odo)),
   filters: (name) => (name === "vendor" ? { vendor_category: "SERVICE" } : undefined),
   panels: [{ after: "items", render: (v) => <TotalsPanel parts={partsTotal(v.items, "line_total_mkd")} vat={VAT} /> }],
 };
 
 const wheels: FormBehaviour = {
+  // in halves like the employee: date beside vehicle, driver beside project; the supplier beside its payment status
+  // and cost (two short fields in one half), the invoice across; the notes; the items and their totals
   sections: [
-    { title: tr("Основни податоци"), fields: ["date", "vehicle", "driver", "project", "vendor", "legal_entity"] },
-    { title: tr("Фактура и плаќање"), fields: ["invoice", "payment_status", "cost_mkd"] },
+    { title: tr("Основни податоци"), fields: ["date", "vehicle", "driver", "project", "legal_entity"] },
+    { title: tr("Фактура и плаќање"), fields: ["vendor", "payment_status", "cost_mkd", "invoice"] },
     { title: tr("Белешки"), fields: ["notes"] },
   ],
+  widths: { payment_status: "w-3", cost_mkd: "w-3", invoice: "w-12" },
   defaults: () => ({ date: todayISO() }),
   rows: { items: lineTotal("quantity", "unit_price_mkd", "total_price_mkd") },
   show: ["total_price_mkd"],
@@ -257,6 +301,15 @@ const wheels: FormBehaviour = {
 // ---------- service schedule, vehicle, fine, expense, documents ----------
 
 const schedule: FormBehaviour = {
+  // in halves like the employee: the vehicle beside the service's name, the active switch across; each interval beside
+  // the reading at the last service (km for vehicles, hours for machinery), the last service's date beside how early
+  // to warn
+  sections: [
+    { title: tr("Распоред"), fields: ["vehicle", "name", "active"] },
+    { title: tr("Интервал и последен сервис"), fields: ["interval_km", "last_service_km", "interval_hours", "last_service_hours",
+      "last_service_date", "due_soon_threshold"] },
+  ],
+  widths: { active: "w-12" },
   lookups: [{
     ...metricsLookup,
     apply: (data, v) => {
@@ -275,19 +328,28 @@ const schedule: FormBehaviour = {
   hints: odometerCheck("last_service_km", (val, odo) => tr("Километражата од последниот сервис ({0}) не може да биде поголема од моменталната километража ({1}).", val, odo)),
 };
 
+/** What the vehicle's category measures: machinery runs on hours (meter and L/h), the others on km (odometer and
+ * L/100 km), as the daily report and the service schedule count them. */
+const KM_SIDE = new Set(["odometer_km", "avg_consumption_per_100km"]);
+const HOURS_SIDE = new Set(["hours_meter", "avg_consumption_per_hr"]);
+
 const vehicle: FormBehaviour = {
+  // in halves like the employee: plates and category, make and model, year and colour, VIN and availability, the
+  // photo across; the category's meter beside its consumption norm; capacity beside weight
   sections: [
-    { title: tr("Возило"), fields: ["registration_plates", "category", "make", "model", "year", "color", "vin", "vehicle_status", "legal_entity"] },
-    { title: tr("Мерачи и потрошувачка"), fields: ["odometer_km", "hours_meter", "avg_consumption_per_100km", "avg_consumption_per_hr"] },
+    { title: tr("Возило"), fields: ["registration_plates", "category", "make", "model", "year", "color", "vin", "vehicle_status",
+      "legal_entity", "photo"] },
+    { title: tr("Мерачи и потрошувачка"), fields: ["odometer_km", "avg_consumption_per_100km", "hours_meter", "avg_consumption_per_hr"] },
     { title: tr("Носивост"), fields: ["loading_capacity_kg", "vehicle_weight_kg"] },
-    { title: tr("Шифри и слика"), fields: ["erp_asset_code", "photo"] },
   ],
+  widths: { photo: "w-12" },
   derive: (v, changed) => {
     if (!changed.includes("category")) return undefined;
     // the other norm is cleared, as the reference form does
     return v.category === "EQUIPMENT" ? { avg_consumption_per_100km: null } : { avg_consumption_per_hr: null };
   },
-  hidden: (name, v) => (v.category === "EQUIPMENT" ? name === "avg_consumption_per_100km" : name === "avg_consumption_per_hr"),
+  // the other side's meter keeps its value (a hidden field is still sent as it is)
+  hidden: (name, v) => (v.category === "EQUIPMENT" ? KM_SIDE.has(name) : HOURS_SIDE.has(name)),
   required: (name, v) => (v.category === "EQUIPMENT" ? name === "avg_consumption_per_hr" : name === "avg_consumption_per_100km"),
 };
 
@@ -297,10 +359,29 @@ const fine: FormBehaviour = {
 };
 
 const expense: FormBehaviour = {
+  // in halves like the employee: who paid beside when, the kind beside the amount, the description and the receipt
+  // across; then what it belongs to: the vehicle beside its travel order, the project across
+  sections: [
+    { title: tr("Трошок"), fields: ["driver", "date", "expense_type", "amount_mkd", "description", "receipt_photo", "legal_entity"] },
+    { title: tr("Поврзано со"), fields: ["vehicle", "travel_order", "project"] },
+  ],
+  widths: { description: "w-12", receipt_photo: "w-12", project: "w-12" },
   defaults: () => ({ date: todayISO() }),
 };
 
 const documents: FormBehaviour = {
+  // in halves like the employee: the vehicle beside the kind of document, its number beside its cost; who issued it
+  // (a partner, or a name typed in); the validity in thirds (from, to, how many days ahead to warn); file and notes
+  // across
+  sections: [
+    { title: tr("Документ"), fields: ["vehicle", "doc_type", "policy_number", "cost_mkd"] },
+    { title: tr("Давател"), fields: ["provider_partner", "provider"] },
+    { title: tr("Важење"), fields: ["start_date", "end_date", "due_soon_days"] },
+    { title: tr("Датотека и белешки"), fields: ["file", "notes"] },
+  ],
+  widths: { start_date: "w-4", end_date: "w-4", due_soon_days: "w-4", file: "w-12", notes: "w-12" },
+  // the section already says "provider": the two fields say which way it is given
+  labels: { provider_partner: tr("Партнер"), provider: tr("Назив") },
   hints: (v) => (v.start_date && v.end_date && String(v.end_date) < String(v.start_date)
     ? { end_date: { tone: "danger", block: true, text: tr("Датумот на истек е пред датумот на почеток.") } } : {}),
 };
@@ -308,6 +389,14 @@ const documents: FormBehaviour = {
 /** A driver: their photo as a round picture (form and record page), as for an employee. */
 const driver: FormBehaviour = {
   avatar: { field: "photo", name: (v) => String(v.name_surname ?? "") },
+  // in halves like the employee: name beside birth date, phone beside e-mail; the HR profile across, the position
+  // beside the daily wage; the licence's number beside its expiry, the scanned licence across
+  sections: [
+    { title: tr("Возач"), fields: ["name_surname", "date_of_birth", "phone_number", "email", "legal_entity"] },
+    { title: tr("Работа"), fields: ["employee", "position", "daily_salary_mkd"] },
+    { title: tr("Возачка дозвола"), fields: ["license_number", "license_expiry_date", "license_document"] },
+  ],
+  widths: { employee: "w-12", license_document: "w-12" },
 };
 
 export const FLEET_FORMS: Record<string, FormBehaviour> = {

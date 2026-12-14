@@ -12,6 +12,9 @@
  * - Toolbar: add / duplicate / delete / move a line, Израмни, Конто картица (a drawer with the account's ledger
  *   lines and running balance), print (PDF, xlsx), and the entry's status actions (submit, approve, post, reverse in
  *   two modes, duplicate the entry, cancel).
+ * - A new entry is written in a dialog over the list, as every record is added (`JournalEntryDialog`): the header,
+ *   the lines and the selected line as the form's sections, fields in even columns; saved, the entry's page opens
+ *   (to submit, post or print it). A saved entry keeps its own page.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -26,10 +29,11 @@ import { useStored } from "@/app/prefs";
 import { useSession } from "@/auth/session";
 import { DateInput, DecimalInput, RelatedSelect, rowLabel } from "@/components/inputs";
 import {
-  Alert, Badge, Button, Drawer, ErrorState, Field, IconButton, Kbd, PageHeader, Panel, Popover, Skeleton, SkeletonPanel,
-  statusTone, Tabs, useToast,
+  Alert, Badge, Button, Drawer, ErrorState, Field, IconButton, Kbd, Modal, PageHeader, Panel, Popover, Skeleton,
+  SkeletonPanel, statusTone, Tabs, useConfirm, useToast,
 } from "@/components/ui";
 import { tr } from "@/i18n";
+import { t } from "@/i18n/mk";
 import { useDocumentTitle } from "@/layout/Page";
 import { formatDate, formatMoney, num, todayISO } from "@/lib/format";
 import { routeFor, useInvalidateResource, useRecord } from "@/meta/hooks";
@@ -177,12 +181,23 @@ export function JournalEntryEditor({ meta, id }: { meta: ResourceMeta; id?: stri
   return <Editor key={`${id ?? "new"}:${String(record.data?.version ?? "")}`} meta={meta} row={record.data} />;
 }
 
-function Editor({ meta, row }: { meta: ResourceMeta; row?: Row }) {
+/** A new entry in a dialog over the list, like every other record is added: closing with something typed asks first;
+ * saved, `onSaved` gets the entry. */
+export function JournalEntryDialog({ meta, onClose, onSaved }: {
+  meta: ResourceMeta; onClose: () => void; onSaved: (row: Row) => void;
+}) {
+  return <Editor meta={meta} dialog={{ onClose, onSaved }} />;
+}
+
+interface InDialog { onClose: () => void; onSaved: (row: Row) => void }
+
+function Editor({ meta, row, dialog }: { meta: ResourceMeta; row?: Row; dialog?: InDialog }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const toast = useToast();
   const invalidate = useInvalidateResource(meta.endpoint);
   const { session } = useSession();
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const route = routeFor(meta.endpoint);
   const fields = useMemo(() => Object.fromEntries(meta.fields.map((f) => [f.name, f])), [meta.fields]);
   const lineFields = useMemo(() => Object.fromEntries((fields.lines?.children ?? []).map((f) => [f.name, f])) as Record<string, FieldMeta>, [fields]);
@@ -352,7 +367,8 @@ function Editor({ meta, row }: { meta: ResourceMeta; row?: Row }) {
       invalidate();
       qc.setQueryData(["record", meta.endpoint, String(saved.id)], saved);
       toast(tr("Налогот е зачуван."), "success");
-      if (!row) navigate(`${route}/${saved.id}`, { replace: true });
+      if (!row && dialog) dialog.onSaved(saved);
+      else if (!row) navigate(`${route}/${saved.id}`, { replace: true });
     } catch (err) {
       if (err instanceof ApiError) setError(err); else toast(String(err), "danger");
     } finally {
@@ -389,6 +405,127 @@ function Editor({ meta, row }: { meta: ResourceMeta; row?: Row }) {
   );
 
   const sel = selected !== null ? lines[selected] : undefined;
+  const totalsBar = (
+    <TotalsBar debit={sums.debit} credit={sums.credit} diff={sums.diff} movement={movement}
+      opening={type?.is_statement ? (header.opening_balance ?? null) : undefined} closing={computedClosing} />
+  );
+  const grid = (
+    <Panel flush>
+      <div className="boq-toolbar je-toolbar" role="toolbar" aria-label={tr("Ставки")}>
+        {readOnly ? null : (
+          <>
+            <Button size="sm" icon={Plus} onClick={() => addLine(selected ?? lines.length - 1)}>{tr("Додај ред")}</Button>
+            <Button size="sm" icon={Copy} disabled={selected === null} onClick={() => duplicateLine(selected)}>{tr("Дуплирај ред")}</Button>
+            <Button size="sm" icon={Trash2} disabled={selected === null} onClick={() => deleteLine(selected)}>{tr("Избриши ред")}</Button>
+            <IconButton size="sm" label={tr("Нагоре")} icon={ArrowUp} disabled={!selected} onClick={() => moveLine(selected, -1)} />
+            <IconButton size="sm" label={tr("Надолу")} icon={ArrowDown} disabled={selected === null || selected >= lines.length - 1} onClick={() => moveLine(selected, 1)} />
+            <Button size="sm" icon={CheckCheck} onClick={balance}>{tr("Израмни")}</Button>
+            <Button size="sm" icon={Link2} onClick={() => setPicker(true)}>{tr("Отворени ставки")}</Button>
+          </>
+        )}
+        <Button size="sm" icon={BookOpen} onClick={() => setCard(true)}>{tr("Конто картица")}</Button>
+        <span className="spacer" />
+        <ColumnSettings prefs={prefs} setPrefs={setPrefs} />
+      </div>
+      <div className="table-wrap je-grid" onKeyDown={onGridKey}>
+        <table className="table ea-table compact lined">
+          <thead>
+            <tr>
+              <th className="num je-pos">{tr("Поз.")}</th>
+              {cols.map((c) => <th key={c.name} className={c.kind === "money" || c.kind === "rate" ? "num" : undefined} style={{ minWidth: c.width }}>{c.label}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {lines.map((ln, r) => (
+              <tr key={ln._key} className={r === selected ? "is-checked" : undefined} onFocusCapture={() => setSelected(r)}
+                onClick={() => setSelected(r)} aria-selected={r === selected}>
+                <td className="num je-pos">{r + 1}</td>
+                {cols.map((c, ci) => (
+                  <td key={c.name} data-cell={`${r}:${ci}`} className={c.kind === "money" || c.kind === "rate" ? "num" : undefined}>
+                    <Cell col={c} line={ln} r={r} readOnly={readOnly} field={lineFields[c.name]} onChange={(p) => update(r, p)} />
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr>
+              <td />
+              {cols.map((c) => (
+                <td key={c.name} className={c.kind === "money" ? "num" : undefined}>
+                  {c.name === "debit" ? formatMoney(sums.debit) : c.name === "credit" ? formatMoney(sums.credit)
+                    : c.name === "account" ? tr("Вкупно ({0} ставки)", String(lines.length)) : null}
+                </td>
+              ))}
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      {readOnly ? null : (
+        <p className="je-keys small muted">
+          <Kbd>Enter</Kbd>/<Kbd>Tab</Kbd> {tr("следно поле, нов ред по последното")} · <Kbd>↑</Kbd><Kbd>↓</Kbd> {tr("ред")} · <Kbd>Ctrl</Kbd>+<Kbd>Ins</Kbd> {tr("нов ред")} · <Kbd>Ctrl</Kbd>+<Kbd>D</Kbd> {tr("дуплирај")} · <Kbd>Ctrl</Kbd>+<Kbd>Del</Kbd> {tr("избриши")} · <Kbd>Ctrl</Kbd>+<Kbd>B</Kbd> {tr("израмни")}
+        </p>
+      )}
+    </Panel>
+  );
+  const overlays = (
+    <>
+      {picker ? (
+        <OpenItemsPicker partner={(sel?.partner as number) ?? null} partnerLabel={String(sel?.partner_label ?? "")}
+          account={(sel?.account as number) ?? null} onClose={() => setPicker(false)}
+          onPick={(picked) => addClosingLines(picked)} />
+      ) : null}
+      {card ? (
+        <AccountCard account={(sel?.account as number) ?? null} accountLabel={String(sel?.account_label ?? "")}
+          partner={(sel?.partner as number) ?? null} partnerLabel={String(sel?.partner_label ?? "")}
+          accountField={lineFields.account} partnerField={lineFields.partner} onClose={() => setCard(false)} />
+      ) : null}
+    </>
+  );
+
+  if (dialog) {
+    const close = async () => {
+      if (dirty && !(await confirm({ title: t.leaveTitle, text: t.leaveText, confirmLabel: t.leave, danger: true }))) return;
+      setDirty(false);
+      dialog.onClose();
+    };
+    const position = (selected ?? 0) + 1;
+    return (
+      <>
+        <Modal size="xl" className="je-dialog" title={`${meta.title_singular || meta.title}: ${t.addNew.toLowerCase()}`}
+          onClose={() => void close()}>
+          <div className="form je-form">
+            <p className="required-note">{t.requiredNote}</p>
+            {error ? <Alert tone="danger" title={tr("Налогот не е зачуван")}>{errorLines(error)}</Alert> : null}
+            <section className="form-section" aria-label={tr("Заглавие на налогот")}>
+              <h3 className="section-title">{tr("Заглавие на налогот")}</h3>
+              <HeaderFields meta={meta} header={header} setH={setH} readOnly={readOnly} type={type} row={row}
+                computedClosing={computedClosing} even />
+            </section>
+            <section className="form-section" aria-label={tr("Ставки")}>
+              <h3 className="section-title">{tr("Ставки")}</h3>
+              {totalsBar}
+              {grid}
+            </section>
+            {sel ? (
+              <section className="form-section" aria-label={tr("Позиција {0}", String(position))}>
+                <h3 className="section-title">{tr("Позиција {0}", String(position))} · {tr("Сите полиња на избраната ставка")}</h3>
+                <LineFields key={sel._key} line={sel} readOnly={readOnly} fields={lineFields} onChange={(p) => update(selected ?? 0, p)} />
+              </section>
+            ) : null}
+            <div className="row" style={{ justifyContent: "flex-end" }}>
+              <span className="spacer" />
+              <Button onClick={() => void close()}>{t.cancel}</Button>
+              <Button variant="primary" busy={saving} disabled={readOnly} onClick={() => void save()}>{t.save}</Button>
+            </div>
+          </div>
+        </Modal>
+        {overlays}
+        {confirmDialog}
+      </>
+    );
+  }
+
   return (
     <div className="stack je-editor">
       <PageHeader back={{ to: route, label: meta.title }} title={title} status={statusBadge}
@@ -406,81 +543,15 @@ function Editor({ meta, row }: { meta: ResourceMeta; row?: Row }) {
           {row && dirty && actions.length ? <Alert tone="info">{tr("Зачувајте ги промените пред книжење или друга акција.")}</Alert> : null}
           <HeaderPanel meta={meta} header={header} setH={setH} readOnly={readOnly} type={type} row={row}
             computedClosing={computedClosing} />
-          <TotalsBar debit={sums.debit} credit={sums.credit} diff={sums.diff} movement={movement}
-            opening={type?.is_statement ? (header.opening_balance ?? null) : undefined} closing={computedClosing} />
-          <Panel flush>
-            <div className="boq-toolbar je-toolbar" role="toolbar" aria-label={tr("Ставки")}>
-              {readOnly ? null : (
-                <>
-                  <Button size="sm" icon={Plus} onClick={() => addLine(selected ?? lines.length - 1)}>{tr("Додај ред")}</Button>
-                  <Button size="sm" icon={Copy} disabled={selected === null} onClick={() => duplicateLine(selected)}>{tr("Дуплирај ред")}</Button>
-                  <Button size="sm" icon={Trash2} disabled={selected === null} onClick={() => deleteLine(selected)}>{tr("Избриши ред")}</Button>
-                  <IconButton size="sm" label={tr("Нагоре")} icon={ArrowUp} disabled={!selected} onClick={() => moveLine(selected, -1)} />
-                  <IconButton size="sm" label={tr("Надолу")} icon={ArrowDown} disabled={selected === null || selected >= lines.length - 1} onClick={() => moveLine(selected, 1)} />
-                  <Button size="sm" icon={CheckCheck} onClick={balance}>{tr("Израмни")}</Button>
-                  <Button size="sm" icon={Link2} onClick={() => setPicker(true)}>{tr("Отворени ставки")}</Button>
-                </>
-              )}
-              <Button size="sm" icon={BookOpen} onClick={() => setCard(true)}>{tr("Конто картица")}</Button>
-              <span className="spacer" />
-              <ColumnSettings prefs={prefs} setPrefs={setPrefs} />
-            </div>
-            <div className="table-wrap je-grid" onKeyDown={onGridKey}>
-              <table className="table ea-table compact lined">
-                <thead>
-                  <tr>
-                    <th className="num je-pos">{tr("Поз.")}</th>
-                    {cols.map((c) => <th key={c.name} className={c.kind === "money" || c.kind === "rate" ? "num" : undefined} style={{ minWidth: c.width }}>{c.label}</th>)}
-                  </tr>
-                </thead>
-                <tbody>
-                  {lines.map((ln, r) => (
-                    <tr key={ln._key} className={r === selected ? "is-checked" : undefined} onFocusCapture={() => setSelected(r)}
-                      onClick={() => setSelected(r)} aria-selected={r === selected}>
-                      <td className="num je-pos">{r + 1}</td>
-                      {cols.map((c, ci) => (
-                        <td key={c.name} data-cell={`${r}:${ci}`} className={c.kind === "money" || c.kind === "rate" ? "num" : undefined}>
-                          <Cell col={c} line={ln} r={r} readOnly={readOnly} field={lineFields[c.name]} onChange={(p) => update(r, p)} />
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-                <tfoot>
-                  <tr>
-                    <td />
-                    {cols.map((c) => (
-                      <td key={c.name} className={c.kind === "money" ? "num" : undefined}>
-                        {c.name === "debit" ? formatMoney(sums.debit) : c.name === "credit" ? formatMoney(sums.credit)
-                          : c.name === "account" ? tr("Вкупно ({0} ставки)", String(lines.length)) : null}
-                      </td>
-                    ))}
-                  </tr>
-                </tfoot>
-              </table>
-            </div>
-            {readOnly ? null : (
-              <p className="je-keys small muted">
-                <Kbd>Enter</Kbd>/<Kbd>Tab</Kbd> {tr("следно поле, нов ред по последното")} · <Kbd>↑</Kbd><Kbd>↓</Kbd> {tr("ред")} · <Kbd>Ctrl</Kbd>+<Kbd>Ins</Kbd> {tr("нов ред")} · <Kbd>Ctrl</Kbd>+<Kbd>D</Kbd> {tr("дуплирај")} · <Kbd>Ctrl</Kbd>+<Kbd>Del</Kbd> {tr("избриши")} · <Kbd>Ctrl</Kbd>+<Kbd>B</Kbd> {tr("израмни")}
-              </p>
-            )}
-          </Panel>
+          {totalsBar}
+          {grid}
           {sel ? (
             <LinePanel key={sel._key} line={sel} position={(selected ?? 0) + 1} readOnly={readOnly} fields={lineFields}
               onChange={(p) => update(selected ?? 0, p)} />
           ) : null}
         </>
       )}
-      {picker ? (
-        <OpenItemsPicker partner={(sel?.partner as number) ?? null} partnerLabel={String(sel?.partner_label ?? "")}
-          account={(sel?.account as number) ?? null} onClose={() => setPicker(false)}
-          onPick={(picked) => addClosingLines(picked)} />
-      ) : null}
-      {card ? (
-        <AccountCard account={(sel?.account as number) ?? null} accountLabel={String(sel?.account_label ?? "")}
-          partner={(sel?.partner as number) ?? null} partnerLabel={String(sel?.partner_label ?? "")}
-          accountField={lineFields.account} partnerField={lineFields.partner} onClose={() => setCard(false)} />
-      ) : null}
+      {overlays}
     </div>
   );
 }
@@ -504,64 +575,82 @@ function errorLines(err: ApiError): ReactNode {
 
 // ── header and totals ───────────────────────────────────────────────────────
 
-function HeaderPanel({ meta, header, setH, readOnly, type, row, computedClosing }: {
+type HeaderProps = {
   meta: ResourceMeta; header: Header; setH: (k: string, v: unknown, label?: string) => void; readOnly: boolean;
   type?: JournalType; row?: Row; computedClosing: number | null;
-}) {
+};
+
+function HeaderPanel(props: HeaderProps) {
+  return <Panel><HeaderFields {...props} /></Panel>;
+}
+
+/** Field widths of the header. The page packs it into two rows; the dialog (`even`) keeps every row full on the same
+ * quarter lines: type, dates and referent, then description, note and currency, then a statement's three fields. */
+const HEAD_WIDTHS = {
+  page: { journal_type: "w-3", number: "w-2", entry_date: "w-2", period_date: "w-2", referent: "w-3", description: "w-6",
+    notes: "w-4", currency: "w-2", statement_number: "w-2", opening_balance: "w-3", closing_balance: "w-3" },
+  even: { journal_type: "w-3", number: "w-3", entry_date: "w-3", period_date: "w-3", referent: "w-3", description: "w-6",
+    notes: "w-3", currency: "w-3", statement_number: "w-4", opening_balance: "w-4", closing_balance: "w-4" },
+};
+
+function HeaderFields({ meta, header, setH, readOnly, type, row, computedClosing, even }: HeaderProps & { even?: boolean }) {
   const f = Object.fromEntries(meta.fields.map((x) => [x.name, x]));
   const locked = readOnly;
+  const w = HEAD_WIDTHS[even ? "even" : "page"];
+  // a new entry in the dialog has no number yet (it is given on posting): the field is left out, not shown empty
+  const showNumber = !(even && !row?.entry_number);
   return (
-    <Panel>
-      <div className="form-grid je-head">
-        <Field label={tr("Вид на налог")} htmlFor="je-type" className="w-3"
-          help={!header.journal_type && !locked ? tr("Празно: видот за рачни налози од поставките.") : undefined}>
-          <RelatedSelect id="je-type" related={f.journal_type?.related} value={(header.journal_type as number) ?? null}
-            initialLabel={String(header.journal_type_label ?? "")} disabled={locked || Boolean(row?.entry_number)}
-            filters={{ is_active: true }} selectOnTab onChange={(v, r) => setH("journal_type", v, r ? rowLabel(r) : "")} />
-        </Field>
-        <Field label={tr("Број")} className="w-2" help={row?.entry_number ? undefined : tr("Се доделува при книжење.")}>
+    <div className="form-grid je-head">
+      <Field label={tr("Вид на налог")} htmlFor="je-type" className={w.journal_type}
+        help={!header.journal_type && !locked ? tr("Празно: видот за рачни налози од поставките.") : undefined}>
+        <RelatedSelect id="je-type" related={f.journal_type?.related} value={(header.journal_type as number) ?? null}
+          initialLabel={String(header.journal_type_label ?? "")} disabled={locked || Boolean(row?.entry_number)}
+          filters={{ is_active: true }} selectOnTab onChange={(v, r) => setH("journal_type", v, r ? rowLabel(r) : "")} />
+      </Field>
+      {showNumber ? (
+        <Field label={tr("Број")} className={w.number} help={row?.entry_number ? undefined : tr("Се доделува при книжење.")}>
           <input className="form-control mono" value={String(row?.entry_number ?? "")} disabled readOnly />
         </Field>
-        <Field label={tr("Датум на книжење")} htmlFor="je-date" className="w-2" required>
-          <DateInput id="je-date" value={header.entry_date} disabled={locked} onChange={(v) => setH("entry_date", v)} />
-        </Field>
-        <Field label={tr("Дат. на период")} htmlFor="je-pdate" className="w-2">
-          <DateInput id="je-pdate" value={header.period_date} disabled={locked} onChange={(v) => setH("period_date", v)} />
-        </Field>
-        <Field label={tr("Референт")} htmlFor="je-ref" className="w-3">
-          <RelatedSelect id="je-ref" related={f.referent?.related} value={(header.referent as number) ?? null}
-            initialLabel={String(header.referent_label ?? "")} disabled={locked} placeholder={tr("Составувачот")}
-            onChange={(v, r) => setH("referent", v, r ? rowLabel(r) : "")} />
-        </Field>
-        <Field label={tr("Опис")} htmlFor="je-desc" className="w-6">
-          <input id="je-desc" className="form-control" value={String(header.description ?? "")} disabled={locked}
-            maxLength={255} onChange={(e) => setH("description", e.target.value)} />
-        </Field>
-        <Field label={tr("Напомена")} htmlFor="je-notes" className="w-4" help={tr("Причина / основ на налогот.")}>
-          <input id="je-notes" className="form-control" value={String(header.notes ?? "")} disabled={locked}
-            onChange={(e) => setH("notes", e.target.value)} />
-        </Field>
-        <Field label={tr("Валута")} htmlFor="je-cur" className="w-2">
-          <input id="je-cur" className="form-control" value={String(header.currency ?? "MKD")} disabled={locked} maxLength={3}
-            onChange={(e) => setH("currency", e.target.value.toUpperCase())} />
-        </Field>
-        {type?.is_statement ? (
-          <>
-            <Field label={tr("Извод бр.")} htmlFor="je-stmt" className="w-2">
-              <input id="je-stmt" className="form-control" value={String(header.statement_number ?? "")} disabled={locked}
-                onChange={(e) => setH("statement_number", e.target.value)} />
-            </Field>
-            <Field label={tr("Претходна состојба")} htmlFor="je-open" className="w-3" help={tr("Од претходниот извод, ако е празно.")}>
-              <DecimalInput id="je-open" value={header.opening_balance} disabled={locked} onChange={(v) => setH("opening_balance", v)} />
-            </Field>
-            <Field label={tr("Нова состојба")} htmlFor="je-close" className="w-3"
-              help={computedClosing !== null ? tr("Пресметано: {0}", formatMoney(computedClosing)) : undefined}>
-              <DecimalInput id="je-close" value={header.closing_balance} disabled={locked} onChange={(v) => setH("closing_balance", v)} />
-            </Field>
-          </>
-        ) : null}
-      </div>
-    </Panel>
+      ) : null}
+      <Field label={tr("Датум на книжење")} htmlFor="je-date" className={w.entry_date} required>
+        <DateInput id="je-date" value={header.entry_date} disabled={locked} onChange={(v) => setH("entry_date", v)} />
+      </Field>
+      <Field label={tr("Дат. на период")} htmlFor="je-pdate" className={w.period_date}>
+        <DateInput id="je-pdate" value={header.period_date} disabled={locked} onChange={(v) => setH("period_date", v)} />
+      </Field>
+      <Field label={tr("Референт")} htmlFor="je-ref" className={w.referent}>
+        <RelatedSelect id="je-ref" related={f.referent?.related} value={(header.referent as number) ?? null}
+          initialLabel={String(header.referent_label ?? "")} disabled={locked} placeholder={tr("Составувачот")}
+          onChange={(v, r) => setH("referent", v, r ? rowLabel(r) : "")} />
+      </Field>
+      <Field label={tr("Опис")} htmlFor="je-desc" className={w.description}>
+        <input id="je-desc" className="form-control" value={String(header.description ?? "")} disabled={locked}
+          maxLength={255} onChange={(e) => setH("description", e.target.value)} />
+      </Field>
+      <Field label={tr("Напомена")} htmlFor="je-notes" className={w.notes} help={tr("Причина / основ на налогот.")}>
+        <input id="je-notes" className="form-control" value={String(header.notes ?? "")} disabled={locked}
+          onChange={(e) => setH("notes", e.target.value)} />
+      </Field>
+      <Field label={tr("Валута")} htmlFor="je-cur" className={w.currency}>
+        <input id="je-cur" className="form-control" value={String(header.currency ?? "MKD")} disabled={locked} maxLength={3}
+          onChange={(e) => setH("currency", e.target.value.toUpperCase())} />
+      </Field>
+      {type?.is_statement ? (
+        <>
+          <Field label={tr("Извод бр.")} htmlFor="je-stmt" className={w.statement_number}>
+            <input id="je-stmt" className="form-control" value={String(header.statement_number ?? "")} disabled={locked}
+              onChange={(e) => setH("statement_number", e.target.value)} />
+          </Field>
+          <Field label={tr("Претходна состојба")} htmlFor="je-open" className={w.opening_balance} help={tr("Од претходниот извод, ако е празно.")}>
+            <DecimalInput id="je-open" value={header.opening_balance} disabled={locked} onChange={(v) => setH("opening_balance", v)} />
+          </Field>
+          <Field label={tr("Нова состојба")} htmlFor="je-close" className={w.closing_balance}
+            help={computedClosing !== null ? tr("Пресметано: {0}", formatMoney(computedClosing)) : undefined}>
+            <DecimalInput id="je-close" value={header.closing_balance} disabled={locked} onChange={(v) => setH("closing_balance", v)} />
+          </Field>
+        </>
+      ) : null}
+    </div>
   );
 }
 
@@ -635,29 +724,44 @@ const PANEL_GROUPS: { title: string; names: string[] }[] = [
   { title: tr("Девизно книжење"), names: ["currency", "exchange_rate", "amount_currency"] },
 ];
 
-function LinePanel({ line, position, readOnly, fields, onChange }: {
-  line: Line; position: number; readOnly: boolean; fields: Record<string, FieldMeta>; onChange: (patch: Record<string, unknown>) => void;
-}) {
+/** Widths of the line's fields (others w-2), each group's rows full: account, partner and the amounts; the
+ * document's six short fields; description, counter account and outside document; the analytics and VAT in thirds;
+ * the foreign-currency three in thirds. */
+const LINE_WIDTHS: Record<string, string> = {
+  account: "w-4", partner: "w-4", description: "w-6", counter_account: "w-4", department: "w-4", cost_center: "w-4",
+  project: "w-4", vat_code: "w-4", vat_amount: "w-4", vat_base: "w-4", currency: "w-4", exchange_rate: "w-4",
+  amount_currency: "w-4",
+};
+
+type LineProps = { line: Line; readOnly: boolean; fields: Record<string, FieldMeta>; onChange: (patch: Record<string, unknown>) => void };
+
+function LinePanel({ position, ...props }: LineProps & { position: number }) {
   return (
     <Panel title={tr("Позиција {0}", String(position))} sub={tr("Сите полиња на избраната ставка")}>
-      <div className="stack">
-        {PANEL_GROUPS.map((g) => (
-          <fieldset key={g.title} className="je-group">
-            <legend className="small muted">{g.title}</legend>
-            <div className="form-grid">
-              {g.names.map((n) => {
-                const col = BY_NAME[n];
-                return (
-                  <Field key={n} label={col.label} htmlFor={`je-p-${n}`} className={n === "description" ? "w-6" : col.kind === "fk" ? "w-4" : "w-2"}>
-                    <PanelInput col={col} line={line} readOnly={readOnly} field={fields[n]} onChange={onChange} />
-                  </Field>
-                );
-              })}
-            </div>
-          </fieldset>
-        ))}
-      </div>
+      <LineFields {...props} />
     </Panel>
+  );
+}
+
+function LineFields({ line, readOnly, fields, onChange }: LineProps) {
+  return (
+    <div className="stack">
+      {PANEL_GROUPS.map((g) => (
+        <fieldset key={g.title} className="je-group">
+          <legend className="small muted">{g.title}</legend>
+          <div className="form-grid">
+            {g.names.map((n) => {
+              const col = BY_NAME[n];
+              return (
+                <Field key={n} label={col.label} htmlFor={`je-p-${n}`} className={LINE_WIDTHS[n] ?? "w-2"}>
+                  <PanelInput col={col} line={line} readOnly={readOnly} field={fields[n]} onChange={onChange} />
+                </Field>
+              );
+            })}
+          </div>
+        </fieldset>
+      ))}
+    </div>
   );
 }
 

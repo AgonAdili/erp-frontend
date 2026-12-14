@@ -17,6 +17,7 @@ import { useInvalidateResource, useMeta } from "@/meta/hooks";
 
 import { BoqEditor } from "./boqEditor";
 import { OfferItems } from "./offerItems";
+import { RolePermissionsTab, RoleUsersTab, UserAccessTab } from "./permissions";
 import { PayrollAttendance } from "./payrollDetail";
 import { QuotationCompare } from "./procurement";
 import { ResourceFormDialog } from "./ResourceForm";
@@ -137,6 +138,7 @@ export const CHILDREN: Record<string, ChildSpec[]> = {
   "budget.budgets": [{ path: "budget/alerts", fk: "budget", label: tr("Предупредувања") }],
   "hr.rate_sets": [{ path: "hr/contribution-rates", fk: "rate_set", label: tr("Придонеси") }],
   "workflow.definitions": [{ path: "workflow/stages", fk: "definition", label: tr("Фази") }],
+  "accounts.users": [{ path: "identity/entity-access", fk: "user", label: tr("Пристап до правни лица") }],
 };
 
 type Extension = ComponentType<{ meta: ResourceMeta; row: Row }>;
@@ -221,6 +223,11 @@ function ProjectBoqTab({ meta, row }: { meta: ResourceMeta; row: Row }) {
 /** Tabs of their own on a record's page, after Details (a project's Предмер). */
 export const TABS: Record<string, { key: string; label: string; render: Extension }[]> = {
   "master_data.projects": [{ key: "boq", label: tr("Предмер"), render: ProjectBoqTab }],
+  "accounts.roles": [
+    { key: "permissions", label: tr("Дозволи"), render: RolePermissionsTab },
+    { key: "users", label: tr("Корисници"), render: RoleUsersTab },
+  ],
+  "accounts.users": [{ key: "access", label: tr("Пристап"), render: UserAccessTab }],
 };
 
 /** The project's BOQ edited in place; a project without one gets it with the first click. */

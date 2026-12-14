@@ -451,13 +451,14 @@ export function ResourceForm({
         // a link field offered as a list sends its id as a number, as the picker does
         onChange={(v, picked) => change(f, f0.type === "fk" && narrowed && v !== null && v !== "" ? Number(v) : v, picked)} />
     );
+    const width = widths[f.name] ?? (compact ? (["text", "json", "m2m", "file", "upload"].includes(f.type) ? "w-12" : "w-6") : widthOf(f));
     return (
-      <div key={f.name} className={widths[f.name] ?? (compact ? (["text", "json", "m2m", "file", "upload"].includes(f.type) ? "w-12" : "w-6") : widthOf(f))}>
+      <div key={f.name} className={width}>
         {f.type === "boolean" ? (
           // an empty label line and a row as tall as an input: the switch sits level with the inputs beside it,
-          // its help text below, in a page or a dialog alike
+          // its help text below, in a page or a dialog alike; a switch alone on its row has nothing to line up with
           <div className="ea-field">
-            <span className="form-label" aria-hidden>&nbsp;</span>
+            {width === "w-12" ? null : <span className="form-label" aria-hidden>&nbsp;</span>}
             <div className="ea-switch-row">{input}</div>
             {err ? <span className="error" role="alert">{err}</span> : helpNode ? <span className="help">{helpNode}</span> : null}
           </div>

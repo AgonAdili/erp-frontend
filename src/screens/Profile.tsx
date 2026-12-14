@@ -66,7 +66,7 @@ export function Profile() {
     <Page title={t.profile} narrow>
       <PageHeader title={user?.full_name || user?.username || t.profile} subtitle={user?.email || user?.username} />
       <div className="grid-2">
-        <Panel title={tr("Сметка")}>
+        <Panel title={tr("Корисничка сметка")}>
           <dl className="fact-list">
             <div><dt>{tr("Корисничко име")}</dt><dd>{user?.username}</dd></div>
             <div><dt>{tr("Е-пошта")}</dt><dd>{user?.email || t.none}</dd></div>

@@ -288,21 +288,24 @@ function sectionItems(rows: BoqRow[], section: number | null) {
 const carriedOf = (v: Values, ctx: FormContext) => n((ctx.data.carry as Record<string, string> | undefined)?.[String(idOf(v.boq_item))]);
 
 const measurementPage: FormBehaviour = {
+  // in halves like the employee: the book beside the page number, month beside year; the building (from the project,
+  // read-only) beside its site, investor, contractor and supervisor in one row; the section beside its item, the item's
+  // number, calculation and unit in one row, the BOQ's agreed quantity beside its price, then the arithmetic left to
+  // right (carried + this page = total, × price = value); the description, the content and the attachment across
   sections: [
-    { title: tr("Основни информации"), fields: ["page", "month", "year", "building", "contractor", "supervisor", "book", "book_no",
-      "page_no", "investor", "address"] },
-    { title: tr("Градежна позиција"), fields: ["section", "boq_item", "ordinal", "calc_no", "agreed_quantity", "carried", "quantity", "unit",
-      "unit_price", "cumulative", "value", "item_description"] },
+    { title: tr("Страна од книгата"), fields: ["book", "book_no", "page", "page_no", "month", "year"] },
+    { title: tr("Податоци за градбата"), fields: ["building", "address", "investor", "contractor", "supervisor"] },
+    { title: tr("Градежна позиција"), fields: ["section", "boq_item", "ordinal", "calc_no", "unit", "agreed_quantity", "unit_price",
+      "carried", "quantity", "cumulative", "value", "item_description"] },
     { title: tr("Содржина / Пресметка"), fields: ["content"] },
     { title: tr("Прилог"), fields: ["attachment"] },
   ],
-  // a new page: its number, month and year; an existing one keeps its number (shown below)
-  widths: (_v, ctx) => ({
-    page: "w-4", month: ctx.creating ? "w-4" : "w-6", year: ctx.creating ? "w-4" : "w-6",
-    building: "w-6", contractor: "w-6", supervisor: "w-6", book: "w-3", book_no: "w-3", page_no: "w-3", investor: "w-6", address: "w-6",
-    section: "w-6", boq_item: "w-6", ordinal: "w-3", calc_no: "w-3", agreed_quantity: "w-3", carried: "w-3", quantity: "w-3", unit: "w-3",
-    unit_price: "w-3", cumulative: "w-3", value: "w-3", item_description: "w-12", content: "w-12", attachment: "w-12",
-  }),
+  widths: {
+    book: "w-6", book_no: "w-6", page: "w-6", page_no: "w-6", month: "w-6", year: "w-6",
+    building: "w-6", address: "w-6", investor: "w-4", contractor: "w-4", supervisor: "w-4",
+    section: "w-6", boq_item: "w-6", ordinal: "w-4", calc_no: "w-4", unit: "w-4", agreed_quantity: "w-6", unit_price: "w-6",
+    carried: "w-3", quantity: "w-3", cumulative: "w-3", value: "w-3", item_description: "w-12", content: "w-12", attachment: "w-12",
+  },
   labels: {
     ordinal: tr("Реден број (од ставка)"), agreed_quantity: tr("Договорена количина (од предмер)"),
     unit_price: tr("Единечна цена (од предмер)"), item_description: tr("Опис на секција / ставка"),
@@ -360,8 +363,10 @@ const measurementPage: FormBehaviour = {
     { name: "value", label: tr("Вкупно (кол. × цена)"), placeholder: "—",
       compute: (v) => (n(v.quantity) && n(v.unit_price) ? formatNumber(n(v.quantity) * n(v.unit_price), 2) : "") },
   ],
-  hidden: (name, _v, ctx) => (name === "page" && !ctx.creating) || (name === "book" && fromParent("book", ctx))
-    || (name === "book_no" && !fromParent("book", ctx)),
+  // one book and one page number: the picker or (opened from its book) the book's number; the number typed on a new
+  // page, shown read-only on an existing one
+  hidden: (name, _v, ctx) => (name === "page" && !ctx.creating) || (name === "page_no" && ctx.creating)
+    || (name === "book" && fromParent("book", ctx)) || (name === "book_no" && !fromParent("book", ctx)),
   // from the BOQ item, not typed
   disabled: (name) => ["ordinal", "agreed_quantity", "unit_price"].includes(name),
   required: (name) => name === "quantity",
@@ -384,7 +389,7 @@ interface BookRow { id: number; number: number; name: string; pages_count: numbe
 /** The measurement book whose quantities go into the certificate, or none (the reference radio cards). */
 function BookCards({ v, ctx }: { v: Values; ctx: FormContext }) {
   const books = (ctx.data.books as { results: BookRow[] } | undefined)?.results;
-  if (!idOf(v.project)) return null;
+  if (!idOf(v.project)) return <p className="small muted">{tr("Изберете проект за да ги видите неговите градежни книги.")}</p>;
   if (!books) return <p className="small muted">{t.loading}</p>;
   if (!books.length) return <p className="small muted">{tr("Нема Градежна Книга за овој проект.")}</p>;
   const current = idOf(v.measurement_book);
@@ -408,13 +413,15 @@ function BookCards({ v, ctx }: { v: Values; ctx: FormContext }) {
 }
 
 const certificate: FormBehaviour = {
+  // in halves like the employee: the project across, its number and date side by side; the contractor's name across,
+  // its representative and director, then its bank account and VAT number; the book below
   sections: [
-    { title: tr("Општи информации"), fields: ["project", "number", "date", "contractor_name", "representative", "director", "bank_account",
-      "vat_number"] },
+    { title: tr("Општи информации"), fields: ["project", "number", "date"] },
+    { title: tr("Податоци за изведувачот"), fields: ["contractor_name", "representative", "director", "bank_account", "vat_number"] },
     { title: tr("Избери Градежна Книга"), fields: ["measurement_book"] },
   ],
-  widths: { project: "w-12", number: "w-4", date: "w-4", contractor_name: "w-4", representative: "w-4", director: "w-4",
-    bank_account: "w-4", vat_number: "w-4" },
+  widths: { project: "w-12", number: "w-6", date: "w-6", contractor_name: "w-12", representative: "w-6", director: "w-6",
+    bank_account: "w-6", vat_number: "w-6" },
   labels: { number: tr("Број на ситуација") },
   defaults: () => ({ date: todayISO() }),
   lookups: [
@@ -457,7 +464,9 @@ const certificate: FormBehaviour = {
 
 // ---------- the books: numbered after the project's last one; the number stays once made ----------
 
-const bookForm = (kind: "diary_book" | "measurement_book", widths: FormBehaviour["widths"]): FormBehaviour => ({
+const bookForm = (kind: "diary_book" | "measurement_book", widths: FormBehaviour["widths"],
+  sections?: FormBehaviour["sections"]): FormBehaviour => ({
+  sections,
   widths,
   lookups: [{
     name: "next",
@@ -479,8 +488,26 @@ const boq: FormBehaviour = {
   }],
   hidden: (name, _v, ctx) => name === "project" && fromParent("project", ctx),
 };
-const diaryBook = bookForm("diary_book", { project: "w-12", number: "w-4", note: "w-8" });
-const measurementBook = bookForm("measurement_book", { project: "w-12", number: "w-4", name: "w-8", description: "w-12" });
+/** A BOQ row, in halves like the employee: the BOQ beside the section it sits under; its kind, number and order in one
+ * row; the title and the specification across; then, for a work item, quantity, unit and unit price in one row and
+ * the catalogue item across (a section heading has no quantity or price, so they are not asked for it). */
+const BOQ_ITEM_ONLY = new Set(["quantity", "unit", "unit_price", "catalog_item"]);
+const boqItem: FormBehaviour = {
+  sections: [
+    { title: tr("Позиција"), fields: ["boq", "parent", "row_type", "number", "order", "title", "description"] },
+    { title: tr("Количина и цена"), fields: ["quantity", "unit", "unit_price", "catalog_item"] },
+  ],
+  widths: { row_type: "w-4", number: "w-4", order: "w-4", title: "w-12", description: "w-12", quantity: "w-4", unit: "w-4",
+    unit_price: "w-4", catalog_item: "w-12" },
+  hidden: (name, v) => v.row_type === "SECTION" && BOQ_ITEM_ONLY.has(name),
+};
+
+// in halves like the employee: the project first (the number follows from it) across, then number and note side by side
+const diaryBook = bookForm("diary_book", { project: "w-12", number: "w-6", note: "w-6" },
+  [{ title: tr("Општи информации"), fields: ["project", "number", "note"] }]);
+// the same: the project across, number and name side by side, the note across
+const measurementBook = bookForm("measurement_book", { project: "w-12", number: "w-6", name: "w-6", description: "w-12" },
+  [{ title: tr("Општи информации"), fields: ["project", "number", "name", "description"] }]);
 
 // ---------- project budget: the total, the alert threshold and the amount per cost category ----------
 
@@ -505,7 +532,7 @@ function BudgetLines({ v, ctx }: { v: Values; ctx: FormContext }) {
       <h3 className="section-title">{tr("По категории")}</h3>
       <div className="form-grid">
         {BUDGET_CATEGORIES.map(([code, label]) => (
-          <div className="w-4" key={code}>
+          <div className="w-6" key={code}>
             <Field label={label} htmlFor={`budget-${code}`}>
               <DecimalInput id={`budget-${code}`} value={lines[code] ?? ""}
                 onChange={(x) => ctx.set?.({ lines: { ...lines, [code]: x ?? "0.00" } })} />
@@ -526,12 +553,13 @@ function BudgetLines({ v, ctx }: { v: Values; ctx: FormContext }) {
 }
 
 const budget: FormBehaviour = {
-  // the project with its total and alert threshold on one row; the categories 3 × 2 under it; the notes below
+  // in halves like the employee: the project across, its total and alert threshold side by side; the six categories
+  // two to a row under it; the notes below
   sections: [
     { title: tr("Буџет"), fields: ["project", "total_budget", "alert_threshold"] },
     { title: tr("Белешки"), fields: ["notes"] },
   ],
-  widths: { project: "w-6", total_budget: "w-3", alert_threshold: "w-3", notes: "w-12" },
+  widths: { project: "w-12", total_budget: "w-6", alert_threshold: "w-6", notes: "w-12" },
   hidden: (name) => name === "lines",
   panels: [{ after: tr("Буџет"), render: (v, ctx) => <BudgetLines v={v} ctx={ctx} /> }],
 };
@@ -539,6 +567,7 @@ const budget: FormBehaviour = {
 export const PROJECT_FORMS: Record<string, FormBehaviour> = {
   "projects.diary_entries": diaryEntry,
   "projects.measurement_pages": measurementPage,
+  "projects.boq_items": boqItem,
   "projects.certificates": certificate,
   "projects.diary_books": diaryBook,
   "projects.boqs": boq,

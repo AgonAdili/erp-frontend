@@ -23,6 +23,13 @@ const EDITORS: Record<string, ComponentType<{ meta: ResourceMeta; id?: string }>
   "accounting.journal_entries": lazy(async () => ({ default: (await import("./journalEntry")).JournalEntryEditor })),
 };
 
+/** Their new record is still a dialog over the list, as every record is added, with the editor inside: saved, the
+ * record's own editor opens. */
+type NewDialog = ComponentType<{ meta: ResourceMeta; onClose: () => void; onSaved: (row: Row) => void }>;
+const NEW_DIALOGS: Record<string, NewDialog> = {
+  "accounting.journal_entries": lazy(async () => ({ default: (await import("./journalEntry")).JournalEntryDialog })),
+};
+
 /** Only in-app paths are followed (never an outside URL). */
 export function safeFrom(from: string | null): string | null {
   return from && from.startsWith("/") && !from.startsWith("//") ? from : null;
@@ -43,18 +50,39 @@ function usePrefill(meta: ResourceMeta, search: URLSearchParams, copy?: Row) {
   }, [meta, search, copy]);
 }
 
+/** Closed: back to `from`, to where the link came from, or to the list. */
+function useBack(meta: ResourceMeta, from: string | null) {
+  const navigate = useNavigate();
+  return () => (from ? navigate(from, { replace: true })
+    : window.history.state?.idx > 0 ? navigate(-1) : navigate(routeFor(meta.endpoint), { replace: true }));
+}
+
+/** The list with an editor's new-record dialog over it; saved, the new record's editor. */
+function NewInEditor({ meta, Dialog }: { meta: ResourceMeta; Dialog: NewDialog }) {
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const back = useBack(meta, safeFrom(params.get("from")));
+  const title = `${meta.title_singular || meta.title}: ${t.addNew.toLowerCase()}`;
+  return (
+    <Page title={title}>
+      <ResourceList meta={meta} />
+      <Suspense fallback={null}>
+        <Dialog meta={meta} onClose={back} onSaved={(row) => navigate(`${routeFor(meta.endpoint)}/${row.id}`, { replace: true })} />
+      </Suspense>
+    </Page>
+  );
+}
+
 /** The list with the new record's dialog over it; closed or saved, back to `from`, where the link came from, or the list. */
 function NewRecord({ meta, endpoint }: { meta: ResourceMeta; endpoint: string }) {
   const [params] = useSearchParams();
-  const navigate = useNavigate();
   const invalidate = useInvalidateResource(endpoint);
   const from = safeFrom(params.get("from"));
   const copyId = params.get("copy") ?? undefined;
   const copied = useRecord(meta.endpoint, copyId);
   const prefill = usePrefill(meta, params, copied.data);
   const title = `${meta.title_singular || meta.title}: ${t.addNew.toLowerCase()}`;
-  const back = () => (from ? navigate(from, { replace: true })
-    : window.history.state?.idx > 0 ? navigate(-1) : navigate(routeFor(meta.endpoint), { replace: true }));
+  const back = useBack(meta, from);
   return (
     <Page title={title}>
       <ResourceList meta={meta} />
@@ -86,6 +114,7 @@ export function ResourceScreen({ mode }: { mode: "list" | "new" | "detail" | "ed
   const Editor = EDITORS[m.key];
   if (Editor && mode !== "list") {
     if (mode === "new" && !m.permissions.add) return <Forbidden />;
+    if (mode === "new" && NEW_DIALOGS[m.key]) return <NewInEditor meta={m} Dialog={NEW_DIALOGS[m.key]} />;
     return (
       <div className="ea-page" key={`${mode}-${id ?? "new"}`}>
         <Suspense fallback={<Spinner />}><Editor meta={m} id={mode === "new" ? undefined : id} /></Suspense>

@@ -11,7 +11,7 @@ import { ToastProvider } from "@/components/ui";
 import { TasksProvider } from "@/components/tasks";
 import { formatMoney } from "@/lib/format";
 import {
-  balanceLines, COLUMNS, emptyLine, JournalEntryEditor, linePayload, totals, visibleColumns,
+  balanceLines, COLUMNS, emptyLine, JournalEntryDialog, JournalEntryEditor, linePayload, totals, visibleColumns,
 } from "@/screens/journalEntry";
 
 const fk = (name: string, endpoint: string): FieldMeta => ({
@@ -117,5 +117,39 @@ describe("JournalEntryEditor", () => {
     await user.keyboard("ИЗВ-25");
     await user.click(screen.getByRole("button", { name: "Додај ред" }));
     expect(await screen.findByLabelText("Документ, ставка 3")).toHaveValue("ИЗВ-25");
+  });
+});
+
+describe("JournalEntryDialog", () => {
+  it("writes a new entry in a dialog like every record: sections, no empty number, asks before dropping lines", async () => {
+    const posted: unknown[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      if ((init?.method ?? "GET") === "POST") {
+        posted.push(JSON.parse(String(init?.body)));
+        return new Response(JSON.stringify({ id: 41, version: 1, status: "DRAFT", lines: [] }), { status: 201, headers: { "Content-Type": "application/json" } });
+      }
+      void input;
+      return json({ count: 0, page: 1, page_size: 20, pages: 1, results: [] });
+    });
+    const onClose = vi.fn();
+    const onSaved = vi.fn();
+    const user = userEvent.setup();
+    wrap(<JournalEntryDialog meta={META} onClose={onClose} onSaved={onSaved} />);
+
+    const dialog = await screen.findByRole("dialog", { name: "Налог за книжење: ново" });
+    expect(within(dialog).getByRole("region", { name: "Заглавие на налогот" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("region", { name: "Ставки" })).toBeInTheDocument();
+    expect(within(dialog).queryByText("Број")).toBeNull();                     // given on posting: not shown empty
+
+    await user.type(within(dialog).getByLabelText("Должи, ставка 1"), "100");
+    await user.click(within(dialog).getByRole("button", { name: "Откажи" }));
+    const ask = await screen.findByRole("dialog", { name: "Имате незачувани промени" });
+    expect(onClose).not.toHaveBeenCalled();
+    await user.click(within(ask).getByRole("button", { name: "Откажи" }));    // stay
+    expect(screen.getByLabelText("Должи, ставка 1")).toHaveValue(formatMoney(100));
+
+    await user.click(within(dialog).getByRole("button", { name: "Зачувај" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ id: 41 })));
+    expect(posted[0]).toMatchObject({ lines: [{ debit: "100", credit: "0" }] });
   });
 });

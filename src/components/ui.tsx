@@ -364,7 +364,8 @@ function keepOpenForPicker(e: KeyboardEvent) {
 
 export function Modal({ title, description, onClose, children, footer, size, eyebrow, className }: {
   title: ReactNode; description?: ReactNode; onClose: () => void; children?: ReactNode; footer?: ReactNode;
-  size?: "sm" | "lg"; eyebrow?: ReactNode; className?: string;
+  /** lg: a record's form; xl: a form around a wide table (a journal entry's lines). */
+  size?: "sm" | "lg" | "xl"; eyebrow?: ReactNode; className?: string;
 }) {
   return (
     <Dialog.Root open onOpenChange={(open) => { if (!open) onClose(); }}>
