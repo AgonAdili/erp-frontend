@@ -45,6 +45,7 @@ const PayablesOverview = named(() => import("@/screens/overviews/finance"), "Pay
 const ReceivablesOverview = named(() => import("@/screens/overviews/finance"), "ReceivablesOverview");
 const AccountingOverview = named(() => import("@/screens/overviews/accounting"), "AccountingOverview");
 const MatchingScreen = named(() => import("@/screens/matching"), "MatchingScreen");
+const AccountCardScreen = lazy(async () => ({ default: (await import("@/screens/accountCard")).AccountCardScreen }));
 const AutoPostingScreen = named(() => import("@/screens/autoPosting"), "AutoPostingScreen");
 const PartnersOverview = named(() => import("@/screens/overviews/partners"), "PartnersOverview");
 const DmsOverview = named(() => import("@/screens/overviews/dms"), "DmsOverview");
@@ -116,6 +117,7 @@ function Shell() {
             <Route path="/payables" element={<PayablesOverview />} />
             <Route path="/receivables" element={<ReceivablesOverview />} />
             <Route path="/accounting" element={<AccountingOverview />} />
+            <Route path="/accounting/account-card" element={<AccountCardScreen />} />
             <Route path="/accounting/matching" element={<MatchingScreen />} />
             <Route path="/accounting/auto-posting" element={<AutoPostingScreen />} />
             <Route path="/partners" element={<PartnersOverview />} />

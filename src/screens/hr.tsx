@@ -1,17 +1,18 @@
 /** HR tools: attendance for one day for everyone (v1 attendance_bulk), one employee's month, and the month's
  * attendance KPIs for everyone. */
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, Clock, Save } from "@/components/icons";
+import { ChevronDown, ChevronLeft, ChevronRight, Clock, Save } from "@/components/icons";
 
 import { api, ApiError, API_BASE } from "@/api/client";
 import { HBars, Kpi, Kpis } from "@/components/dashboard";
-import { DateInput, MonthInput, RelatedSelect } from "@/components/inputs";
-import { Alert, Button, EmptyState, ErrorState, Field, IconButton, PageHeader, Panel, SkeletonRows, useConfirm, useToast } from "@/components/ui";
+import { DateInput, DecimalInput, MonthInput, RelatedSelect } from "@/components/inputs";
+import { Alert, Badge, Button, EmptyState, ErrorState, Field, IconButton, PageHeader, Panel, SkeletonRows, useConfirm, useToast } from "@/components/ui";
 import { MONTHS, t } from "@/i18n/mk";
 import { Page } from "@/layout/Page";
 import { addDays, formatDate, formatMoney, formatNumber, num, todayISO, weekdayName } from "@/lib/format";
+import { PHONE, TOUCH_LAYOUT, useMedia } from "@/lib/media";
 import { tr } from "@/i18n";
 import { attendanceRow, type Schedule } from "@/forms/attendance";
 
@@ -42,9 +43,9 @@ const REASONS: [string, string][] = [
 const DEFAULT_IN = "08:00";
 const DEFAULT_OUT = "16:00";
 
-function SaveBar({ dirty, saving, onSave, children }: { dirty: boolean; saving: boolean; onSave: () => void; children?: React.ReactNode }) {
+function SaveBar({ dirty, saving, onSave, children, className }: { dirty: boolean; saving: boolean; onSave: () => void; children?: React.ReactNode; className?: string }) {
   return (
-    <div className="save-bar" style={{ margin: 0, borderRadius: "0 0 var(--ea-r-card) var(--ea-r-card)" }}>
+    <div className={`save-bar${className ? ` ${className}` : ""}`} style={{ margin: 0, borderRadius: "0 0 var(--ea-r-card) var(--ea-r-card)" }}>
       {dirty ? <span className="dirty">{t.unsaved}</span> : <span className="xs muted">{tr("Сите промени се зачувани")}</span>}
       {children}
       <span className="spacer" />
@@ -105,12 +106,15 @@ export function AttendanceDay() {
   const leave = rows.filter((r) => r.from_leave).length;
   const empty = rows.length - present - absent - leave;
   const weekday = weekdayName(new Date(`${date}T12:00:00`));
+  // phones and tablets: a list of employees with touch-size fields instead of the 8-column table
+  const touch = useMedia(TOUCH_LAYOUT);
+  const phone = useMedia(PHONE);
 
   return (
     <Page title={tr("Присуство по ден")}>
       {dialog}
       <PageHeader title={tr("Присуство по ден")} subtitle={`${weekday}, ${formatDate(date)}`}
-        controls={<div className="ea-field"><span className="label">{t.date}</span>
+        controls={<div className="ea-field am-date"><span className="label">{t.date}</span>
           <div className="row-tight">
             <IconButton label={tr("Претходен ден")} icon={ChevronLeft} variant="default" onClick={() => go(-1)} />
             <DateInput className="w-date" aria-label={t.date} value={date} onChange={(v) => { if (v) void changeDate(v); }} />
@@ -118,17 +122,19 @@ export function AttendanceDay() {
             <Button onClick={() => void changeDate(todayISO())}>{t.today}</Button>
           </div>
         </div>} />
-      <Kpis>
+      <div className="am-figs"><Kpis>
         <Kpi label={tr("Присутни")} value={formatNumber(present, 0)} />
         <Kpi label={tr("Отсутни")} value={formatNumber(absent, 0)} tone={rows.some((r) => r.is_missing && r.missing_reason === "UNANNOUNCED") ? "alarm" : undefined} />
         <Kpi label={tr("На отсуство (одобрено)")} value={formatNumber(leave, 0)} />
         <Kpi label={tr("Без внес")} value={formatNumber(empty, 0)} tone={empty ? "attention" : undefined} />
-      </Kpis>
+      </Kpis></div>
       {error ? <Alert tone="danger" title={tr("Присуството не е зачувано")}>{error}</Alert> : null}
       <Panel flush title={tr("Вработени")} sub={tr("Вработените на одобрено отсуство се пополнуваат автоматски")}
-        actions={<Button size="sm" icon={Clock} disabled={!empty} onClick={fillDefaults}>{tr("Стандардни часови за")}{" "}{empty}{" "}{tr("без внес")}</Button>}>
-        {q.isLoading ? <SkeletonRows rows={10} cols={6} /> : q.error ? <ErrorState error={q.error} onRetry={() => void q.refetch()} /> : !rows.length ? (
+        actions={<div className="am-tools"><Button size={touch ? undefined : "sm"} icon={Clock} disabled={!empty} onClick={fillDefaults}>{tr("Стандардни часови за")}{" "}{empty}{" "}{tr("без внес")}</Button></div>}>
+        {q.isLoading ? <SkeletonRows rows={10} cols={touch ? 2 : 6} /> : q.error ? <ErrorState error={q.error} onRetry={() => void q.refetch()} /> : !rows.length ? (
           <EmptyState title={tr("Нема активни вработени")} />
+        ) : touch ? (
+          <DayPeopleList key={date} rows={rows} update={update} phone={phone} />
         ) : (
           <div className="table-responsive table-wrap" style={{ maxHeight: "calc(100vh - 420px)" }}>
             <table className="table ea-table compact">
@@ -173,7 +179,7 @@ export function AttendanceDay() {
             </table>
           </div>
         )}
-        <SaveBar dirty={dirty} saving={saving} onSave={() => void save()} />
+        <SaveBar dirty={dirty} saving={saving} onSave={() => void save()} className={touch ? "am-save" : undefined} />
       </Panel>
     </Page>
   );
@@ -195,6 +201,184 @@ interface MonthDay {
 
 function monthValue(year: number, month: number) {
   return `${year}-${String(month).padStart(2, "0")}`;
+}
+
+/** "08:00" → minutes after midnight; null when not a time. */
+function minutesOf(time: string | null): number | null {
+  const m = /^(\d{1,2}):(\d{2})/.exec(time ?? "");
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+}
+
+/** Worked time between arrival and departure: "8 ч", "7 ч 30 мин"; empty when either is missing. */
+function workedTime(d: { check_in: string | null; check_out: string | null }): string {
+  const a = minutesOf(d.check_in);
+  const b = minutesOf(d.check_out);
+  if (a === null || b === null || b <= a) return "";
+  const h = Math.floor((b - a) / 60);
+  const m = (b - a) % 60;
+  return m ? tr("{0} ч {1} мин", h, m) : tr("{0} ч", h);
+}
+
+const reasonLabel = (code: string) => REASONS.find(([v]) => v === code)?.[1] ?? "";
+
+/** The fields one attendance entry has, by day (one employee's month) or by employee (one day). */
+interface Entry {
+  check_in: string | null;
+  check_out: string | null;
+  is_missing: boolean;
+  missing_reason: string;
+  meal_amount: string | null;
+  project: number | null;
+  from_leave: boolean;
+  disciplinary_action?: string;
+  disciplinary_actions?: { value: string; label: string }[];
+}
+
+/** One attendance entry on phones and tablets (html.touch-page): a head line with the day or the person, the entry's state
+ * in words, and the fields at touch size. Phones open an entry to edit it; tablets show the fields of every entry that
+ * can be edited. Approved leave stays one line, read-only. */
+function EntryItem({ row, index, editId, label, lead, name, tags, off, offText, today, collapsible, open, onToggle, update }: {
+  row: Entry; index: number; editId: string;
+  /** What the entry is, for screen readers ("01.12.2026", "Марко Петровски"). */
+  label: string;
+  /** The calendar numeral of a day; none for a person. */
+  lead?: ReactNode;
+  name: ReactNode;
+  tags?: ReactNode;
+  /** A day off: on the grey band, its words in place of "Без внес". */
+  off?: boolean;
+  offText?: string;
+  today?: boolean;
+  collapsible: boolean; open: boolean; onToggle: () => void;
+  update: (i: number, patch: Partial<Entry>) => void;
+}) {
+  const present = !row.is_missing && Boolean(row.check_in || row.check_out);
+  const state = row.from_leave ? "leave" : row.is_missing ? "absent" : present ? "present" : off ? "off" : "empty";
+  const editable = !row.from_leave;
+  const showEdit = editable && (!collapsible || open);
+  const span = row.check_in || row.check_out ? `${row.check_in?.slice(0, 5) || "…"} – ${row.check_out?.slice(0, 5) || "…"}` : "";
+  const worked = workedTime(row);
+  const summary = state === "present" ? (showEdit && collapsible ? worked : [span, worked].filter(Boolean).join(" · "))
+    : state === "absent" ? (showEdit ? "" : reasonLabel(row.missing_reason)) : state === "leave" ? reasonLabel(row.missing_reason)
+    : state === "off" ? offText ?? "" : "";
+  const chip = state === "empty" ? <Badge tone="caution">{tr("Без внес")}</Badge>
+    : state === "absent" ? <Badge tone={row.missing_reason === "UNANNOUNCED" ? "stop" : "neutral"}>{tr("Отсутен")}</Badge>
+    : state === "leave" ? <Badge tone="info">{tr("На отсуство")}</Badge> : null;
+  // an unannounced absence takes a disciplinary step where the screen offers one (the day sheet)
+  const measure = row.is_missing && row.missing_reason === "UNANNOUNCED" && row.disciplinary_actions;
+  const headBody = (
+    <>
+      {lead !== undefined ? <span className="am-num" aria-hidden>{lead}</span> : null}
+      <span className="am-title">
+        <span className="am-dname">{name}{tags}{today ? <span className="am-tag is-today">{t.today}</span> : null}</span>
+        {summary ? <span className="am-sum">{summary}</span> : null}
+      </span>
+      {chip ? <span className="am-state">{chip}</span> : null}
+      {collapsible && editable ? <ChevronDown className="am-chev" aria-hidden /> : null}
+    </>
+  );
+  return (
+    <li className={`am-day is-${state}${off ? " is-off" : ""}${today ? " is-today" : ""}${showEdit ? " is-open" : ""}`}>
+      {collapsible && editable ? (
+        <button type="button" className="am-head" aria-expanded={open} aria-controls={editId} onClick={onToggle}>{headBody}</button>
+      ) : <div className="am-head">{headBody}</div>}
+      {showEdit ? (
+        <div className={`am-edit${row.is_missing ? " is-absent" : ""}${measure ? " has-measure" : ""}`} id={editId} role="group" aria-label={label}>
+          <div className="am-f am-seg-f">
+            <span className="am-l" id={`${editId}-s`}>{tr("Присуство")}</span>
+            <div className="am-seg" role="group" aria-labelledby={`${editId}-s`}>
+              <button type="button" aria-pressed={!row.is_missing} onClick={() => { if (row.is_missing) update(index, { is_missing: false }); }}>{tr("Присутен")}</button>
+              <button type="button" aria-pressed={row.is_missing} onClick={() => { if (!row.is_missing) update(index, { is_missing: true }); }}>{tr("Отсутен")}</button>
+            </div>
+          </div>
+          {row.is_missing ? (
+            <>
+              <label className="am-f am-reason">
+                <span className="am-l">{tr("Причина")}</span>
+                <select className="form-control" value={row.missing_reason} onChange={(e) => update(index, { missing_reason: e.target.value })}>
+                  <option value="">{t.none}</option>
+                  {REASONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                </select>
+              </label>
+              {measure ? (
+                <label className="am-f am-measure">
+                  <span className="am-l">{tr("Мерка")}</span>
+                  <select className="form-control" value={row.disciplinary_action ?? ""} onChange={(e) => update(index, { disciplinary_action: e.target.value })}>
+                    <option value="">{t.none}</option>
+                    {measure.map((a) => <option key={a.value} value={a.value}>{a.label}</option>)}
+                  </select>
+                </label>
+              ) : null}
+            </>
+          ) : (
+            <>
+              <label className="am-f am-in">
+                <span className="am-l">{tr("Доаѓање")}</span>
+                <input type="time" className="form-control am-time" value={row.check_in?.slice(0, 5) ?? ""}
+                  onChange={(e) => update(index, { check_in: e.target.value })} />
+              </label>
+              <label className="am-f am-out">
+                <span className="am-l">{tr("Заминување")}</span>
+                <input type="time" className="form-control am-time" value={row.check_out?.slice(0, 5) ?? ""}
+                  onChange={(e) => update(index, { check_out: e.target.value })} />
+              </label>
+              <div className="am-f am-proj">
+                <label className="am-l" htmlFor={`${editId}-p`}>{tr("Проект")}</label>
+                <RelatedSelect id={`${editId}-p`} related={{ endpoint: `${API_BASE}/projects/projects/` }} value={row.project}
+                  onChange={(v) => update(index, { project: v })} />
+              </div>
+              <label className="am-f am-meal">
+                <span className="am-l">{tr("Оброк")}</span>
+                <DecimalInput value={row.meal_amount} unit="MKD" onChange={(v) => update(index, { meal_amount: v })} />
+              </label>
+            </>
+          )}
+        </div>
+      ) : null}
+    </li>
+  );
+}
+
+/** Which entries a phone has opened (by key). */
+function useOpened() {
+  const [opened, setOpened] = useState<Set<string | number>>(() => new Set());
+  const toggle = (key: string | number) => setOpened((s) => { const n = new Set(s); if (n.has(key)) n.delete(key); else n.add(key); return n; });
+  return [opened, toggle] as const;
+}
+
+/** The month as a list of days (phones and tablets): the date as a calendar numeral; days off on the grey band, one
+ * line until opened, so the working month reads at a glance. */
+function MonthDayList({ days, update, phone }: { days: MonthDay[]; update: (i: number, patch: Partial<MonthDay>) => void; phone: boolean }) {
+  const [opened, toggle] = useOpened();
+  const today = todayISO();
+  return (
+    <ol className="am-days is-month">
+      {days.map((d, i) => {
+        const off = !d.is_working_day || d.is_holiday;
+        // a day off with a record opens like a working day: its entry is shown, not hidden behind a tap
+        const collapsible = phone || (off && !d.is_missing && !d.check_in && !d.check_out);
+        const label = formatDate(d.date);
+        return <EntryItem key={d.date} row={d} index={i} editId={`am-edit-${d.date}`} label={label} lead={Number(d.date.slice(8, 10))}
+          name={<><span className="sr-only">{label}, </span>{d.day_name}</>}
+          tags={d.is_holiday && (d.is_missing || d.check_in || d.check_out || d.from_leave) ? <span className="am-tag">{tr("Празник")}</span> : null}
+          off={off} offText={d.is_holiday ? tr("Празник") : tr("Неработен ден")} today={d.date === today}
+          collapsible={collapsible} open={opened.has(d.date)} onToggle={() => toggle(d.date)} update={update} />;
+      })}
+    </ol>
+  );
+}
+
+/** The day as a list of employees (phones and tablets). */
+function DayPeopleList({ rows, update, phone }: { rows: DayRow[]; update: (i: number, patch: Partial<DayRow>) => void; phone: boolean }) {
+  const [opened, toggle] = useOpened();
+  return (
+    <ol className="am-days is-people">
+      {rows.map((r, i) => (
+        <EntryItem key={r.employee} row={r} index={i} editId={`ad-edit-${r.employee}`} label={r.employee_name} name={r.employee_name}
+          collapsible={phone} open={opened.has(r.employee)} onToggle={() => toggle(r.employee)} update={update} />
+      ))}
+    </ol>
+  );
 }
 
 export function AttendanceMonth() {
@@ -262,17 +446,20 @@ export function AttendanceMonth() {
   const workdays = days.filter((d) => d.is_working_day && !d.is_holiday).length;
   const missing = days.filter((d) => d.is_missing).length;
   const unfilled = days.filter((d) => d.is_working_day && !d.is_holiday && !d.from_leave && !d.is_missing && !d.check_in && !d.check_out).length;
+  // phones and tablets: a list of days with touch-size fields instead of the 8-column table
+  const touch = useMedia(TOUCH_LAYOUT);
+  const phone = useMedia(PHONE);
   return (
     <Page title={tr("Присуство по месец")}>
       {dialog}
       <PageHeader title={tr("Присуство по месец")} subtitle={tr("Целиот месец за еден вработен")}
         controls={<>
-          <div className="min-field-lg">
+          <div className="min-field-lg am-emp">
             <Field label={tr("Вработен")} htmlFor="am-emp">
               <RelatedSelect id="am-emp" related={{ endpoint: `${API_BASE}/people/employees/` }} value={employee} onChange={async (v) => { if (await guard()) setEmployee(v); }} placeholder={tr("Изберете вработен")} />
             </Field>
           </div>
-          <Field label={t.month} htmlFor="am-month">
+          <Field label={t.month} htmlFor="am-month" className="am-month">
             <div className="row-tight">
               <IconButton label={tr("Претходен месец")} icon={ChevronLeft} variant="default" onClick={() => void shift(-1)} />
               <MonthInput id="am-month" label={t.month} value={ym} onChange={async (v) => { if (await guard()) setYm(v); }} />
@@ -285,22 +472,26 @@ export function AttendanceMonth() {
         <Panel><EmptyState title={tr("Изберете вработен")}>{tr("Ќе се прикаже секој ден од месецот за внес или поправка.")}</EmptyState></Panel>
       ) : (
         <>
-          <Kpis>
-            <Kpi label={tr("Работни денови")} value={formatNumber(workdays, 0)} sub={`${MONTHS[month - 1]} ${year}`} />
+          <div className="am-figs"><Kpis>
+            <Kpi label={tr("Работни денови")} value={formatNumber(workdays, 0)} sub={touch ? undefined : `${MONTHS[month - 1]} ${year}`} />
             <Kpi label={tr("Одработени")} value={formatNumber(worked, 0)} />
             <Kpi label={tr("Отсуства")} value={formatNumber(missing, 0)} />
             <Kpi label={tr("Без внес")} value={formatNumber(unfilled, 0)} tone={unfilled ? "attention" : undefined} />
-          </Kpis>
+          </Kpis></div>
           <Panel flush title={`${MONTHS[month - 1]} ${year}`}
-            actions={<>
-              <Button size="sm" icon={Clock} disabled={!unfilled} onClick={fillWorkdays}>
+            actions={<div className="am-tools">
+              <Button size={touch ? undefined : "sm"} icon={Clock} disabled={!unfilled} onClick={fillWorkdays}>
                 {tr("Стандардни часови")}{" "}{schedule?.default_check_in || DEFAULT_IN}–{schedule?.default_check_out || DEFAULT_OUT}{" "}{tr("за")}{" "}{unfilled}{" "}{tr("работни дена")}
               </Button>
-              <input className="form-control sm num" inputMode="decimal" style={{ width: 90 }} value={meal}
-                onChange={(e) => setMeal(e.target.value.replace(",", "."))} aria-label={tr("Износ за оброк")} placeholder={tr("Оброк")} />
-              <Button size="sm" disabled={!withAttendance || meal.trim() === ""} onClick={applyMeal}>{tr("Оброк на сите денови со евиденција")}</Button>
-            </>}>
-            {q.isLoading ? <SkeletonRows rows={10} cols={6} /> : q.error ? <ErrorState error={q.error} onRetry={() => void q.refetch()} /> : (
+              <span className="am-meal-tool">
+                <input className={`form-control num${touch ? "" : " sm"}`} inputMode="decimal" style={touch ? undefined : { width: 90 }} value={meal}
+                  onChange={(e) => setMeal(e.target.value.replace(",", "."))} aria-label={tr("Износ за оброк")} placeholder={tr("Оброк")} />
+                <Button size={touch ? undefined : "sm"} disabled={!withAttendance || meal.trim() === ""} onClick={applyMeal}>{tr("Оброк на сите денови со евиденција")}</Button>
+              </span>
+            </div>}>
+            {q.isLoading ? <SkeletonRows rows={10} cols={touch ? 2 : 6} /> : q.error ? <ErrorState error={q.error} onRetry={() => void q.refetch()} /> : touch ? (
+              <MonthDayList key={`${employee}-${ym}`} days={days} update={update} phone={phone} />
+            ) : (
               <div className="table-responsive table-wrap" style={{ maxHeight: "calc(100vh - 420px)" }}>
                 <table className="table ea-table compact">
                   <thead><tr><th>{tr("Датум")}</th><th>{tr("Ден")}</th><th>{tr("Доаѓање")}</th><th>{tr("Заминување")}</th><th>{tr("Отсутен")}</th><th>{tr("Причина")}</th><th>{tr("Проект")}</th><th className="num">{tr("Оброк")}</th></tr></thead>
@@ -337,7 +528,7 @@ export function AttendanceMonth() {
                 </table>
               </div>
             )}
-            <SaveBar dirty={dirty} saving={saving} onSave={() => void save()} />
+            <SaveBar dirty={dirty} saving={saving} onSave={() => void save()} className={touch ? "am-save" : undefined} />
           </Panel>
         </>
       )}

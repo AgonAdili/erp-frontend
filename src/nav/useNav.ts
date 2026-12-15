@@ -42,7 +42,7 @@ export function useNav() {
     const out: VisibleGroup[] = [];
     for (const g of NAV) {
       const resources = byGroup.get(g.key) ?? [];
-      const links = g.links.filter((l) => (l.code ? can(l.code) : resources.length > 0));
+      const links = g.links.filter((l) => (l.code ? [l.code].flat().some(can) : resources.length > 0));
       if (!links.length && !resources.length) continue;
       const primary = g.primary.map((p) => resources.find((r) => r.path === p)).filter(Boolean) as NavResource[];
       const more = resources.filter((r) => !g.primary.includes(r.path)).sort((a, b) => a.title.localeCompare(b.title, "mk"));

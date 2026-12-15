@@ -54,7 +54,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--ea-brand); wid
 .switch-thumb[data-state="checked"] { transform: translateX(16px); background: var(--ea-on-brand); }
 .combo { position: relative; min-width: 0; }
 .combo-control { display: flex; align-items: center; position: relative; }
-.combo-control .input { padding-right: 30px; }
+.combo-control :where(.input, .form-control) { padding-right: 30px; }
 .combo-clear { position: absolute; right: 4px; top: 50%; translate: 0 -50%; border: 0; background: none; cursor: pointer; color: var(--ea-text-3); width: 24px; height: 24px; border-radius: var(--ea-r-control); display: grid; place-items: center; }
 .combo-clear:hover { color: var(--ea-text); background: var(--ea-subtle); }
 .combo-clear svg { width: 14px; height: 14px; }
@@ -794,7 +794,12 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--ea-brand); }
 .je-cols ul { list-style: none; margin: 0; padding: 0; }
 .je-cols .grow { flex: 1; }
 .je-card td { white-space: nowrap; }
-.je-card td.je-card-desc { white-space: normal; min-width: 200px; }
+.je-card td.je-card-desc { white-space: normal; min-width: 240px; }
+.je-card-partner { display: block; }
+.je-card-sub { display: block; color: var(--ea-text-2); font-size: var(--ea-fs-12); }
+.je-card td.je-card-ref { white-space: normal; min-width: 110px; overflow-wrap: anywhere; }
+.je-card-link { display: block; color: var(--ea-text-2); font-size: var(--ea-fs-12); }
+.je-card thead th { white-space: normal; vertical-align: bottom; line-height: 1.25; }
 .je-card-open > td { background: var(--ea-subtle); font-weight: var(--ea-fw-semibold); }
 /* Затворање: the two sides next to each other, the totals and the action under them */
 .je-match { display: grid; grid-template-columns: 1fr 1fr; gap: 0; }
@@ -886,3 +891,402 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--ea-brand); }
 .je-head > .ea-field, .je-group .form-grid > .ea-field { align-content: start; }
 /* the lines' panel has no title: the toolbar starts at its top edge */
 .ea-panel.is-flush:has(> .ea-panel-body > .je-toolbar:first-child) { padding-top: 0; }
+
+/* ── attendance by month and by day on phones and tablets (screens/hr.tsx EntryItem, MonthDayList, DayPeopleList; html.touch-page from lib/media watchTouchLayout) ──
+   The 8-column table becomes the month as a list of days: the date as a calendar numeral on the left, the day's state
+   in words, and the entry fields at touch size (time fields 48px).
+   Days off sit on the grey band, so the weeks read at a glance; phones open a day to edit it, tablets show its fields. */
+.touch-page .am-emp { flex: 1 1 280px; min-width: 0; }
+.touch-page .am-month { flex: 0 0 auto; }
+.touch-page .am-month select { width: 172px; }
+.touch-page .am-date > .label { font-size: var(--ea-fs-14); font-weight: var(--ea-fw-medium); color: var(--ea-text-2); }
+.touch-page .am-date .date-field { flex: 0 0 180px; } .touch-page .am-date .date-field .form-control { width: 100%; }
+
+.touch-page .am-figs .ea-figures { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--ea-sp-2); }
+.touch-page .am-figs .ea-figure { padding: var(--ea-sp-3) var(--ea-sp-4); border-radius: 8px; }
+.touch-page .am-figs .ea-figures > li:last-child:nth-child(odd) { grid-column: auto; }
+
+.am-tools { display: flex; flex-wrap: wrap; gap: var(--ea-sp-2); align-items: center; }
+.am-meal-tool { display: inline-flex; gap: var(--ea-sp-2); align-items: center; }
+.touch-page .ea-panel-head:has(.am-tools) { row-gap: var(--ea-sp-3); }
+.touch-page .ea-panel-acts:has(> .am-tools) { flex: 1 1 100%; margin-left: 0; }
+.touch-page .am-tools { width: 100%; }
+.touch-page .am-tools { column-gap: var(--ea-sp-3); }
+.touch-page .am-meal-tool .form-control { flex: 0 0 112px; }
+
+.am-days { list-style: none; margin: 0; padding: 0; container-type: inline-size; }
+.touch-page .ea-panel.is-flush:has(.am-days) { gap: 0; }   /* the days start right under the panel head's rule */
+.am-day + .am-day { border-top: 1px solid var(--ea-line); }
+.am-day.is-off { background: var(--ea-subtle); }
+.am-head { box-sizing: border-box; display: grid; grid-template-columns: 52px minmax(0, 1fr) auto 20px; align-items: center; column-gap: var(--ea-sp-3);
+  width: 100%; min-height: 68px; padding: 10px var(--ea-panel-pad); border: 0; background: none; color: var(--ea-text); font: inherit; text-align: left; }
+button.am-head { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+button.am-head:active { background: var(--ea-line); }
+button.am-head:focus-visible { outline: var(--ea-focus); outline-offset: -2px; }
+@media (hover: hover) { button.am-head:hover { background: var(--ea-subtle); } .am-day.is-off button.am-head:hover { background: var(--ea-line); } }
+.am-num { font: var(--ea-fw-semibold) 1.875rem/1 var(--ea-font); font-variant-numeric: tabular-nums; letter-spacing: -.02em; text-align: right; }
+.am-day.is-off .am-num { font-weight: var(--ea-fw-regular); color: var(--ea-text-3); }
+.am-day.is-today .am-num { text-decoration: underline 3px; text-underline-offset: 6px; }
+.am-title { display: grid; gap: 4px; min-width: 0; }
+.am-dname { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--ea-sp-2); font: var(--ea-fw-medium) 1rem/1.25 var(--ea-font); }
+.am-day.is-off .am-dname, .am-day.is-leave .am-dname { color: var(--ea-text-2); }
+.am-sum { font: var(--ea-fw-regular) .9375rem/1.3 var(--ea-font); color: var(--ea-text-2); font-variant-numeric: tabular-nums; overflow-wrap: break-word; }
+.am-day.is-present .am-sum { color: var(--ea-text); }
+.am-tag { display: inline-flex; align-items: center; height: 22px; padding: 0 var(--ea-sp-2); border: 1px solid var(--ea-line-strong); border-radius: var(--ea-r-round);
+  font: var(--ea-fw-medium) var(--ea-fs-12)/1 var(--ea-font); color: var(--ea-text-2); }
+.am-tag.is-today { border-color: transparent; background: var(--ea-brand); color: var(--ea-on-brand); }
+.am-state .ea-chip { height: 28px; padding: 0 10px; font-size: .8125rem; }
+.am-chev { width: 20px; height: 20px; color: var(--ea-text-3); transition: rotate var(--ea-dur-2) var(--ea-ease); }
+.am-head[aria-expanded="true"] .am-chev { rotate: 180deg; }
+
+.am-edit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "seg seg" "in out" "proj proj" "meal meal";
+  gap: var(--ea-sp-3); padding: 2px var(--ea-panel-pad) var(--ea-sp-4); }
+.am-edit.is-absent { grid-template-areas: "seg seg" "reason reason"; }
+.am-f { display: grid; gap: 6px; align-content: start; min-width: 0; }
+.am-l { font: var(--ea-fw-medium) .8125rem/1.2 var(--ea-font); color: var(--ea-text-2); }
+.am-in { grid-area: in; } .am-out { grid-area: out; } .am-proj { grid-area: proj; } .am-meal { grid-area: meal; } .am-reason { grid-area: reason; } .am-measure { grid-area: measure; }
+.am-edit.is-absent.has-measure { grid-template-areas: "seg seg" "reason reason" "measure measure"; }
+/* the day sheet: a person per line, no calendar numeral */
+.am-days.is-people .am-head { grid-template-columns: minmax(0, 1fr) auto 20px; }
+.am-meal .input-unit .form-control { padding-right: 48px; }
+.am-time { height: 48px; font-size: 1.25rem; font-weight: var(--ea-fw-medium); font-variant-numeric: tabular-nums; }
+.am-seg-f { grid-area: seg; }
+.am-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 3px; box-sizing: border-box; height: 48px;
+  border: 1px solid var(--ea-line-strong); border-radius: var(--ea-r-control); background: var(--ea-subtle); }
+.am-seg button { border: 0; border-radius: 4px; background: none; color: var(--ea-text-2); font: var(--ea-fw-medium) .9375rem/1 var(--ea-font); cursor: pointer; }
+.am-seg button[aria-pressed="true"] { background: var(--ea-brand); color: var(--ea-on-brand); }
+.am-seg button:focus-visible { outline: var(--ea-focus); outline-offset: 1px; }
+.am-day.is-off .am-seg, .am-day.is-off .form-control { background: var(--ea-surface); }
+
+/* tablets: the day's line on top, its fields below in a 4-column grid (one row from 900px), lined up under the weekday
+   once there is room; phones keep the 2-column stack */
+@container (min-width: 540px) {
+  .am-head { min-height: 56px; }
+  .am-title { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--ea-sp-3); }
+  .am-edit { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-areas: "seg seg in out" "proj proj proj meal"; }
+  .am-edit.is-absent { grid-template-areas: "seg seg reason reason"; }
+  .am-edit.is-absent.has-measure { grid-template-areas: "seg seg reason measure"; }
+}
+@container (min-width: 720px) {
+  .am-days.is-month .am-edit { padding-left: calc(var(--ea-panel-pad) + 52px + var(--ea-sp-3)); }
+}
+@container (min-width: 900px) {
+  .am-edit { grid-template-columns: 216px 132px 132px minmax(0, 1fr) 150px; grid-template-areas: "seg in out proj meal"; }
+  .am-edit.is-absent { grid-template-areas: "seg reason reason . ."; }
+  .am-edit.is-absent.has-measure { grid-template-areas: "seg reason reason measure measure"; }
+}
+
+.touch-page .am-save { position: sticky; bottom: 0; padding: var(--ea-sp-3) var(--ea-panel-pad); }
+.touch-page .am-save .dirty, .touch-page .am-save .xs { font-size: var(--ea-fs-14); }
+.touch-page .am-save .btn-primary { min-width: 140px; }
+@media (max-width: 640px) {
+  .touch-page .am-emp, .touch-page .am-month, .touch-page .am-date { flex: 1 1 100%; }
+  .touch-page .am-date .date-field { flex: 1 1 0; min-width: 0; }
+  .touch-page .am-month .row-tight > [role="group"] { flex: 1 1 auto; min-width: 0; } .touch-page .am-month select { flex: 1 1 auto; width: auto; min-width: 0; }
+  .touch-page .am-meal-tool { flex: 1 1 100%; }
+  .touch-page .am-meal-tool .btn { flex: 1 1 auto; white-space: normal; text-align: center; line-height: 1.25; height: auto; min-height: var(--ea-control); }
+  .touch-page .am-tools > .btn { flex: 1 1 100%; white-space: normal; height: auto; min-height: var(--ea-control); line-height: 1.25; }
+  .touch-page .am-save { bottom: 60px; }   /* above the bottom nav */
+  .touch-page .am-save .btn-primary { flex: 0 0 auto; }
+}
+@media (max-width: 640px) { .touch-page .am-figs .ea-figures { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (prefers-reduced-motion: reduce) { .am-chev { transition: none; } }
+
+/* ── leave timeline on phones and tablets (screens/boards.tsx LeaveList; html.touch-page from lib/media watchTouchLayout) ──
+   The day grid (22px cells) becomes a card per person: the period as one strip (a segment per column in the leave's
+   colour, weekends tinted, today ringed in ink) under a shared axis, and each leave in words as a 44px link to its
+   record, so the dates are read, not counted off cells. Tablets put the name beside the strip. */
+.lt-page .lt-dept { flex: 1 1 240px; }
+.lt-page .legend { gap: var(--ea-sp-2) var(--ea-sp-5); font-size: var(--ea-fs-14); margin: 0; }
+.lt-page .legend .swatch { width: 14px; height: 14px; }
+
+.lt-touch { container-type: inline-size; }
+.lt-axis, .lt-strip { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); }
+.lt-axis { padding: 0 var(--ea-panel-pad) var(--ea-sp-2); border-bottom: 1px solid var(--ea-line);
+  font: var(--ea-fw-medium) var(--ea-fs-12)/1 var(--ea-font); color: var(--ea-text-2); font-variant-numeric: tabular-nums; }
+.lt-axis > span { min-width: 0; white-space: nowrap; overflow: visible; }
+.lt-axis > .is-today { color: var(--ea-text); font-weight: var(--ea-fw-semibold); }
+.lt-list { list-style: none; margin: 0; padding: 0; }
+.lt-row { display: grid; gap: var(--ea-sp-2); padding: var(--ea-sp-4) var(--ea-panel-pad); }
+.lt-row + .lt-row { border-top: 1px solid var(--ea-line); }
+.lt-name { font: var(--ea-fw-medium) 1rem/1.25 var(--ea-font); overflow-wrap: anywhere; }
+.lt-strip { height: 24px; box-sizing: border-box; border: 1px solid var(--ea-line-strong); border-radius: 4px; overflow: hidden; background: var(--ea-surface); }
+.lt-strip > i { position: relative; }
+.lt-strip > i.is-weekend:not([class*="leave-"]) { box-shadow: inset 0 -4px 0 var(--ea-line); }   /* weekends: a tick along the bottom, so a leave's bar stays solid */
+.lt-strip > i.is-today::after { content: ""; position: absolute; inset: 0; border: 2px solid var(--ea-brand); }
+.lt-periods { list-style: none; margin: 0; padding: 0; display: grid; }
+.lt-periods > li + li { border-top: 1px solid var(--ea-line); }
+.lt-p { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto 16px; align-items: center; column-gap: 10px; min-height: 44px;
+  color: var(--ea-text); text-decoration: none; font-size: .9375rem; }
+.lt-p:hover { text-decoration: none; } .lt-p:hover .lt-p-l { text-decoration: underline; text-underline-offset: 2px; }
+.lt-p:focus-visible { outline: var(--ea-focus); outline-offset: 2px; border-radius: 4px; }
+.lt-p .swatch { width: 14px; height: 14px; }
+.lt-p-r { color: var(--ea-text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lt-p-go { width: 16px; height: 16px; color: var(--ea-text-3); }
+.lt-none { color: var(--ea-text-3); font-size: .9375rem; }
+/* phones: the leave's name on one line, its dates under it */
+@container (max-width: 639px) {
+  .lt-p { grid-template-columns: 14px minmax(0, 1fr) 16px; grid-template-areas: "sw l go" "sw r go"; row-gap: 2px; padding: var(--ea-sp-2) 0; }
+  .lt-p .swatch { grid-area: sw; align-self: start; margin-top: 3px; } .lt-p-l { grid-area: l; } .lt-p-r { grid-area: r; font-size: var(--ea-fs-14); } .lt-p-go { grid-area: go; }
+}
+@container (min-width: 640px) {
+  .lt-row { grid-template-columns: 200px minmax(0, 1fr); column-gap: var(--ea-sp-4); row-gap: var(--ea-sp-1); align-items: center; }
+  .lt-strip, .lt-periods, .lt-none { grid-column: 2; }
+  .lt-none { min-height: 0; }
+  .lt-axis { padding-left: calc(var(--ea-panel-pad) + 200px + var(--ea-sp-4)); }
+}
+@media (max-width: 640px) {
+  .lt-page .lt-scale, .lt-page .lt-dept, .lt-page .lt-nav { flex: 1 1 100%; }
+  .lt-page .lt-scale .ea-seg { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; }
+  .lt-page .lt-scale .ea-seg button { padding: 0 var(--ea-sp-1); }
+  .lt-page .lt-nav .row-tight > .btn:not(.btn-icon) { flex: 1 1 auto; }
+}
+
+/* ── phones and tablets, the whole app (html.touch-page: lib/media watchTouchLayout, from main.tsx) ─────────
+   Touch sizes everywhere, also in what opens over the page (dialogs, drawers, menus, picker lists): controls 44px and
+   small controls 40px (branding_rules: 40 / 32 on touch, raised for thumbs), inputs 16px so a phone does not zoom,
+   labels 14px, menu rows and list options 44px. */
+.touch-page { --ea-control: 44px; --ea-control-sm: 40px; }
+.touch-page .form-control, .touch-page .form-select, .touch-page select.input { font-size: 1rem; }
+.touch-page .form-control-sm { height: var(--ea-control-sm); font-size: 1rem; }
+.touch-page .ea-field > .form-label, .touch-page .ea-field > label:not(.ea-check), .touch-page .ea-field > .label, .touch-page .form-label {
+  font-size: var(--ea-fs-14); font-weight: var(--ea-fw-medium); color: var(--ea-text-2); }
+.touch-page .btn-sm { font-size: var(--ea-fs-14); } .touch-page .btn-sm svg { width: 16px; height: 16px; }
+.touch-page input[type="checkbox"], .touch-page input[type="radio"] { width: 24px; height: 24px; }
+.touch-page .combo-list button, .touch-page .popover-list button { min-height: 44px; font-size: 1rem; }
+.touch-page .menu { max-width: min(360px, calc(100vw - 16px)); }
+.touch-page .menu-item { min-height: 44px; font-size: 1rem; }
+.touch-page .menu-item svg { width: 18px; height: 18px; }
+.touch-page .ea-seg.is-pick { height: var(--ea-control); }
+.touch-page .ea-seg.is-pick button { height: 100%; padding: 0 var(--ea-sp-4); font-size: .9375rem; }
+.touch-page .ea-tabs button { height: 40px; padding: 0 var(--ea-sp-4); font-size: .9375rem; }
+.touch-page .ea-page-parent { min-height: 40px; }
+.touch-page .panel-link, .touch-page .ea-panel-link { display: inline-flex; align-items: center; min-height: 40px; font-size: var(--ea-fs-14); }
+
+/* list paging (ResourceList): range, page size, previous / next on one line */
+.touch-page .pager { display: flex; align-items: center; gap: var(--ea-sp-2); flex-wrap: wrap; padding: var(--ea-sp-3) var(--ea-sp-3); border-top: 1px solid var(--ea-line); font-size: var(--ea-fs-14); color: var(--ea-text-2); }
+.touch-page .pager > .num { white-space: nowrap; }
+
+/* lists on phones and tablets (ResourceList cards): the record's name and status, its columns as label / value pairs,
+   the row menu at the end; the whole card opens the record */
+.rl-cards { list-style: none; margin: 0; padding: 0; container-type: inline-size; }
+.rl-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; column-gap: var(--ea-sp-2);
+  padding: var(--ea-sp-3) var(--ea-sp-2) var(--ea-sp-3) var(--ea-sp-4); border-top: 1px solid var(--ea-line); background: var(--ea-surface); cursor: pointer; }
+.rl-cards > .rl-card:first-child { border-top: 0; }
+.rl-card:has(.rl-check) { grid-template-columns: 44px minmax(0, 1fr) auto; padding-left: var(--ea-sp-1); }
+.rl-card.is-selected { background: var(--ea-subtle); }
+.rl-card.active-row { box-shadow: inset 3px 0 0 var(--ea-brand); }
+.rl-check { display: grid; place-items: center; width: 44px; height: 44px; margin-top: -8px; cursor: pointer; }
+.rl-main { display: grid; gap: var(--ea-sp-2); min-width: 0; }
+.rl-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ea-sp-1) var(--ea-sp-2); min-height: 28px; }
+.rl-title { font: var(--ea-fw-semibold) 1rem/1.3 var(--ea-font); color: var(--ea-text); text-decoration: none; overflow-wrap: anywhere; min-width: 0; }
+.rl-title:hover { text-decoration: underline; text-underline-offset: 2px; }
+.rl-title .cell-clip { white-space: normal; }
+.rl-status .ea-chip { height: 26px; font-size: .8125rem; }
+.rl-fields { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ea-sp-2) var(--ea-sp-4); }
+.rl-fields > div { min-width: 0; }
+.rl-fields dt { font: var(--ea-fw-medium) .8125rem/1.25 var(--ea-font); color: var(--ea-text-2); }
+.rl-fields dd { margin: 2px 0 0; font-size: .9375rem; line-height: 1.35; color: var(--ea-text); overflow-wrap: anywhere; }
+.rl-fields .is-num dd { font-variant-numeric: tabular-nums; }
+.rl-menu { margin-top: -6px; }
+@container (min-width: 560px) { .rl-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container (min-width: 860px) { .rl-fields { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.touch-page .list-bar { padding: var(--ea-sp-3); gap: var(--ea-sp-2); }
+.touch-page .list-bar .list-search { flex: 1 1 100%; max-width: none; }
+.touch-page .list-bar .rl-sort { flex: 1 1 200px; width: auto; min-width: 0; max-width: 320px; }
+.touch-page .filter-chips { padding: var(--ea-sp-2) var(--ea-sp-3); }
+.touch-page .filter-chips .chip { min-height: 36px; font-size: var(--ea-fs-14); }
+.touch-page .filter-chips .chip button { width: 36px; height: 36px; }
+.touch-page .pager { padding: var(--ea-sp-3); }
+.touch-page .pager .form-control { width: 84px !important; }
+.touch-page .col-picker label { min-height: 44px; font-size: 1rem; }
+.touch-page .filter-panel { width: min(760px, calc(100vw - 16px)); }
+@media (max-width: 640px) { .ea-main .bulk-bar { bottom: 76px; } .touch-page .pager .spacer { flex-basis: 100%; height: 0; } }
+
+/* record pages on phones and tablets: the title block may shrink, the workflow stepper scrolls inside its own line */
+.touch-page .ea-page-head .ea-page-text { min-width: 0; max-width: 100%; grid-template-columns: minmax(0, 1fr); }
+.touch-page .ea-page-acts { min-width: 0; max-width: 100%; }
+.touch-page .ea-page-acts > .ea-seg { max-width: 100%; }
+.touch-page .step { font-size: var(--ea-fs-14); }
+.touch-page .step .dot { width: 22px; height: 22px; }
+
+/* phones: dialogs are full-screen sheets (head, the body scrolls, the footer stays at the bottom); save bars sit on the
+   bottom nav */
+@media (max-width: 640px) {
+  .dialog, .dialog.sm, .dialog.lg, .dialog.xl { inset: 0; translate: none; width: 100%; max-height: none; height: 100%; height: 100dvh; border-radius: 0; border: 0; }
+  .dialog.sm { inset: auto 0 0 0; height: auto; max-height: 90dvh; border-radius: var(--ea-r-card) var(--ea-r-card) 0 0; }
+  .dialog-body { flex: 1 1 auto; }
+  .dialog-foot { border-radius: 0; padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+  .dialog-foot > .btn { flex: 1 1 0; }
+  .ea-main .save-bar { bottom: 60px; }
+}
+.touch-page .dialog-head h2, .touch-page .drawer-head h2 { font-size: var(--ea-fs-20); }
+.touch-page .dialog-head .desc { font-size: var(--ea-fs-14); }
+
+/* one-column page grids never grow past the screen (a long chart axis or panel meta widened the board on phones) */
+.touch-page .ea-page, .touch-page .ea-section { grid-template-columns: minmax(0, 1fr); }
+.touch-page :is(.ea-page, .ea-section, .grid-2, .grid-3) > * { min-width: 0; }
+.touch-page .ea-panel-meta { overflow-wrap: anywhere; min-width: 0; }
+
+/* a record's form in a dialog on phones and tablets: Cancel / Save stay at the bottom of the sheet while it scrolls */
+.touch-page .dialog-body .form-actions { position: sticky; bottom: -18px; z-index: 3; margin: 0 -20px -18px; padding: 12px 20px;
+  background: var(--ea-subtle); border-top: 1px solid var(--ea-line); }
+@media (max-width: 640px) {
+  .touch-page .dialog-body .form-actions { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+  .touch-page .dialog-body .form-actions > .btn { flex: 1 1 0; }
+  .touch-page .list-bar .rl-sort { order: 5; flex: 1 1 100%; max-width: none; }
+}
+
+/* a row link with a number and a name (Home, my work orders): the name wraps under the number as a whole line, not one
+   letter per line beside it */
+.ea-rows-name a { flex-wrap: wrap; column-gap: 10px; row-gap: 2px; } .ea-rows-name a > .ea-id { flex: none; }
+
+/* the shell on phones and tablets: menu rows and search results 44px, no keyboard hints */
+.touch-page .ea-side-a { min-height: 44px; font-size: 1rem; }
+.touch-page .ea-side-exp { top: 2px; width: 40px; height: 40px; }
+.touch-page .ea-side-li.has-sub > .ea-side-a { padding-right: 44px; }
+.touch-page .ea-side-suba { min-height: 44px; font-size: .9375rem; }
+.touch-page [cmdk-item] { min-height: 48px; font-size: 1rem; }
+.touch-page [cmdk-item] svg { width: 18px; height: 18px; }
+.touch-page [cmdk-item] .c-sub { font-size: .8125rem; }
+.touch-page .cmdk-foot, .touch-page .cmdk-input-wrap .ea-kbd, .touch-page .ea-top-search .ea-kbd { display: none; }
+.touch-page [cmdk-list] { max-height: min(70dvh, 560px); }
+@media (max-width: 640px) { .touch-page .cmdk-dialog { top: 8px; width: calc(100vw - 16px); } }
+@media (max-width: 960px) {
+  .touch-page .ea-top-search { flex: 0 0 auto; width: 44px; justify-content: center; padding: 0; border: 0; background: none; color: var(--ea-text-2); }
+  .touch-page .ea-top-search svg { width: 20px; height: 20px; }
+}
+.touch-page .ea-top-me { min-height: 44px; }
+
+/* list cards: a field across the card (reasons, notes) */
+.rl-fields > .is-wide { grid-column: 1 / -1; }
+/* offer approvals on phones and tablets: the decision buttons under the card, full width on phones */
+.oa-cards .rl-card { cursor: default; }
+.oa-acts { display: flex; justify-content: flex-end; padding-top: var(--ea-sp-1); }
+@media (max-width: 640px) { .oa-acts > .row-tight { flex: 1 1 100%; } .oa-acts > .row-tight > * { flex: 1 1 0; } }
+
+/* resource board on phones and tablets (boards.tsx ResourceBoard list): a resource, then its booked days with the
+   work orders as links; a double booking has the stop rule and says so */
+.rb-list { list-style: none; margin: 0; padding: 0; container-type: inline-size; }
+.rb-row { padding: var(--ea-sp-3) var(--ea-panel-pad); border-top: 1px solid var(--ea-line); display: grid; gap: var(--ea-sp-2); }
+.rb-list > .rb-row:first-child { border-top: 0; }
+.rb-name { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ea-sp-2); font: var(--ea-fw-semibold) 1rem/1.3 var(--ea-font); }
+.rb-days { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--ea-sp-1); }
+.rb-day { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: start; gap: var(--ea-sp-2); padding-left: var(--ea-sp-2); border-left: 3px solid var(--ea-go); }
+.rb-day.is-conflict { border-left-color: var(--ea-stop); }
+.rb-date { display: grid; line-height: 1.25; padding-top: 4px; font-size: .875rem; color: var(--ea-text-2); font-variant-numeric: tabular-nums; }
+.rb-date b { color: var(--ea-text); font-weight: var(--ea-fw-semibold); }
+.rb-day.is-today .rb-date b { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.rb-wos { display: grid; min-width: 0; }
+.rb-wo { display: grid; grid-template-columns: minmax(0, 1fr) 20px; align-items: center; gap: var(--ea-sp-2); min-height: 44px; padding: 4px 0; color: var(--ea-text); text-decoration: none; }
+.rb-wo + .rb-wo { border-top: 1px solid var(--ea-line); }
+.rb-wo-t { display: grid; min-width: 0; } .rb-wo-t b { font-weight: var(--ea-fw-semibold); font-size: .9375rem; }
+.rb-wo-t span { font-size: .875rem; color: var(--ea-text-2); overflow-wrap: anywhere; }
+.rb-wo svg { width: 18px; height: 18px; color: var(--ea-text-3); }
+
+/* phones: the filters under a page title take the width, dates two to a row, a segmented picker its own width */
+@media (max-width: 640px) {
+  .ea-page-controls > * { flex: 1 1 100%; min-width: 0; }
+  .ea-page-controls > :where(:has(.date-field)) { flex: 1 1 140px; }
+  .ea-page-controls > :where(:has(> .ea-seg, > .row-tight > .ea-seg, > .switch, > .ea-switch-row)) { flex: 0 1 auto; }
+  .ea-page-controls :where(.combo, .date-field, .min-field, .min-field-lg, .grow-search) { width: 100%; min-width: 0; max-width: none; }
+  .ea-page-controls :where(.ea-field) > :where(.form-control, select.input) { width: 100%; }
+  .ea-page-controls :where(.date-field) .form-control { width: 100%; }
+}
+/* phones: a period / view picker in the page head shows every option: one row, or three columns from five options */
+@media (max-width: 640px) {
+  :where(.ea-page-acts, .ea-page-controls) .ea-seg.is-pick { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); width: 100%; }
+  :where(.ea-page-acts, .ea-page-controls) .ea-seg.is-pick:has(> :nth-child(5)) { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); height: auto; border-radius: 12px; }
+  :where(.ea-page-acts, .ea-page-controls) .ea-seg.is-pick:has(> :nth-child(5)) button { border-radius: 9px; }
+  :where(.ea-page-acts, .ea-page-controls) .ea-seg.is-pick:has(> :nth-child(5)) button { height: calc(var(--ea-control) - 8px); }
+  :where(.ea-page-acts, .ea-page-controls) .ea-seg.is-pick button { padding: 0 var(--ea-sp-1); }
+}
+@media (max-width: 640px) {
+  /* a short form still has Cancel / Save at the bottom of the sheet */
+  .touch-page .dialog-body:has(> .form) { display: flex; flex-direction: column; }
+  .touch-page .dialog-body > .form { flex: 1 0 auto; }
+  .touch-page .dialog-body > .form > .form-actions { margin-top: auto; }
+  /* four or more page actions: two to a row, the labels may wrap */
+  .ea-page-acts:has(> .btn ~ .btn ~ .btn ~ .btn) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+  .ea-page-acts:has(> .btn ~ .btn ~ .btn ~ .btn) > .btn:not(.btn-icon) { width: 100%; height: auto; min-height: var(--ea-control); white-space: normal; line-height: 1.25; text-align: center; padding-block: 6px; }
+  .ea-page-acts:has(> .btn ~ .btn ~ .btn ~ .btn) > .btn-icon { justify-self: start; }
+}
+/* a panel's actions wrap inside the panel instead of running past its edge (payroll: the three PDF buttons on a phone) */
+.touch-page .ea-panel-acts { min-width: 0; max-width: 100%; }
+.touch-page .ea-panel-acts > .row-tight { flex-wrap: wrap; }
+
+/* touch targets the first audit found under 40px: segmented pickers, the date button, row and chart links, switches
+   (the whole label row is the target), bubbles, a details summary, the map's zoom, the list link in the record nav */
+.touch-page .ea-seg.is-pick { height: calc(var(--ea-control) + 4px); }
+@media (max-width: 640px) { :where(.ea-page-acts, .ea-page-controls) .ea-seg.is-pick:has(> :nth-child(5)) button { height: 40px; } }
+.touch-page .date-btn { width: 40px; height: 40px; right: 2px; }
+.touch-page .date-btn svg { width: 18px; height: 18px; }
+.touch-page .ea-rows li { align-items: center; }
+.touch-page .ea-rows-name a { min-height: 40px; align-content: center; }
+.touch-page .ea-hbars a { min-height: 40px; align-content: center; }
+.touch-page .ea-bubble { min-height: 40px; }
+.touch-page label.ea-check:has(.switch), .touch-page .ea-switch-row { min-height: 44px; }
+.touch-page .ap-rounding > summary { display: flex; align-items: center; min-height: 44px; margin-bottom: 0; }
+.touch-page .leaflet-container .leaflet-bar a, .touch-page .leaflet-touch .leaflet-bar a { width: 44px; height: 44px; line-height: 44px; font-size: 22px; }
+.touch-page .record-toolkit .num a { display: inline-block; padding-block: 12px; margin-block: -12px; }
+/* phones: the list filters in a sheet, one field per row; keyboard hints are hidden on touch screens */
+.filter-panel.is-sheet { width: auto; padding: 0; grid-template-columns: minmax(0, 1fr); }
+.touch-page .kbd-hint, .touch-page .je-keys { display: none; }
+
+/* tables on phones and tablets: they scroll inside their panel (branding_rules: never the page). The first column (the
+   row's name) stays in view and is wide enough to read; a shade at the right edge says there is more to the side. */
+.touch-page .table-wrap {
+  background:
+    linear-gradient(to left, var(--ea-surface) 40%, transparent) right / 32px 100% local no-repeat,
+    radial-gradient(farthest-side at 100% 50%, rgb(0 0 0 / .16), transparent) right / 12px 100% scroll no-repeat;
+}
+.touch-page .table-wrap:not(:has(input, select, textarea)) > .ea-table > * > tr > :first-child:not(.num):not(:only-child) {
+  position: sticky; left: 0; z-index: 1; min-width: 132px; max-width: 46vw; background: var(--ea-surface); box-shadow: inset -1px 0 0 var(--ea-line); }
+.touch-page .table-wrap:not(:has(input, select, textarea)) > .ea-table > thead > tr > :first-child:not(.num):not(:only-child) { background: var(--ea-subtle); z-index: 2; }
+.touch-page .table-wrap:not(:has(input, select, textarea)) > .ea-table > tfoot > tr > :first-child:not(.num):not(:only-child) { background: var(--ea-subtle); }
+.touch-page .table-wrap:not(:has(input, select, textarea)) > .ea-table td:not(.num):not(.nowrap):not(:empty) { min-width: 7.5em; }
+.touch-page .ea-panel .list-bar { padding-inline: 0; }   /* a list inside a record panel: the panel already pads it */
+/* sign-in on phones and tablets: language buttons and the show-password button at touch size */
+.touch-page .ea-auth-langs button { height: 40px; padding: 0 14px; font-size: var(--ea-fs-14); }
+.touch-page .password-field .reveal { width: 40px; height: 40px; }
+.touch-page .password-field .form-control { padding-right: 48px; }
+.touch-page .ea-auth { --ea-control: 44px; --ea-control-sm: 40px; }
+.touch-page .ea-auth-theme.btn { width: 40px; height: 40px; }
+/* phones: toasts sit above the bottom nav, not over it */
+@media (max-width: 640px) { :root:has(.ea-bnav) [data-sonner-toaster][data-y-position="bottom"] { bottom: calc(72px + env(safe-area-inset-bottom)) !important; } }
+/* every width: the title block's column never grows to the workflow stepper's full length; the stepper scrolls in its
+   own line instead of running under the page actions (desktop record pages with many states) */
+.ea-page-head .ea-page-text { grid-template-columns: minmax(0, 1fr); }
+
+/* ── Конто картица (/accounting/account-card) ─────────────────────────────────
+   Desktop: the filters in one row under the title, the card as a table. Phones and tablets: the filters stack (the
+   touch rules above), the card is a list: date and entry over what it was, the amount and the balance after it. */
+html:not(.touch-page) .ac-f { flex: 0 1 200px; min-width: 0; }
+html:not(.touch-page) .ac-f.is-account { flex-basis: 280px; }
+html:not(.touch-page) .ac-f.is-short { flex-basis: 130px; }
+html:not(.touch-page) .ac-f.is-date { flex: 0 0 auto; }
+.ea-page-controls > .ac-more { flex: 1 1 100%; justify-content: flex-start; }
+.ac-list { list-style: none; margin: 0; padding: 0; }
+.ac-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--ea-sp-4); row-gap: 2px;
+  padding: var(--ea-sp-3) var(--ea-panel-pad); border-bottom: 1px solid var(--ea-line); }
+.ac-line:last-child { border-bottom: 0; }
+.ac-line.is-open { background: var(--ea-subtle); align-items: center; font-weight: var(--ea-fw-semibold); }
+.ac-line.is-empty { display: block; color: var(--ea-text-2); }
+.ac-head { display: flex; align-items: baseline; gap: var(--ea-sp-3); color: var(--ea-text-2); font-size: var(--ea-fs-14); }
+.ac-entry { font-family: var(--ea-font-mono); color: var(--ea-text); display: inline-flex; align-items: center; min-height: 44px; }
+.ac-what { display: flex; flex-direction: column; min-width: 0; grid-column: 1; }
+.ac-desc { color: var(--ea-text); overflow-wrap: anywhere; }
+.ac-meta { color: var(--ea-text-2); font-size: var(--ea-fs-14); overflow-wrap: anywhere; }
+.ac-amt, .ac-bal { grid-column: 2; display: flex; flex-direction: column; align-items: flex-end; text-align: right; white-space: nowrap; }
+.ac-amt { grid-row: 1; font-weight: var(--ea-fw-semibold); }
+.ac-bal { color: var(--ea-text-2); }
+.ac-line.is-open .ac-bal { color: var(--ea-text); grid-row: 1; }
+.ac-line:not(.is-open) .ac-what { grid-row: 2; }
+.ac-line:not(.is-open) .ac-bal { grid-row: 2; }
+.ac-side { font-size: var(--ea-fs-12); font-weight: var(--ea-fw-regular); color: var(--ea-text-3); }
+.ac-bal.neg { color: var(--ea-stop); }
+.touch-page .ea-page-controls > .ac-f.is-account { flex: 2 1 300px; }
+.touch-page .ea-page-controls > .ac-f.is-date { flex: 1 1 150px; }
+/* the picker's clear button: a full touch target on phones and tablets, the text kept clear of it */
+.touch-page .combo-clear { width: 44px; height: 44px; right: 0; }
+.touch-page .combo-control :where(.input, .form-control) { padding-right: 44px; }

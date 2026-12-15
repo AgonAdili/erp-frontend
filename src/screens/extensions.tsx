@@ -15,6 +15,7 @@ import { t } from "@/i18n/mk";
 import { formatWhole, formatMoney, formatNumber, num } from "@/lib/format";
 import { useInvalidateResource, useMeta } from "@/meta/hooks";
 
+import { AccountCardPanel } from "./accountCard";
 import { BoqEditor } from "./boqEditor";
 import { OfferItems } from "./offerItems";
 import { RolePermissionsTab, RoleUsersTab, UserAccessTab } from "./permissions";
@@ -458,6 +459,7 @@ export const CUSTOM: Record<string, Extension> = {
   "master_data.projects": ProjectOverview,
   "partners.partners": PartnerOverview,
   "accounting.asset_stocktake": StocktakeSummary,
+  "accounting.chart_of_accounts": AccountCardPanel,
 };
 
 /** Panels shown above the record's fields (they are what people open the record for). */

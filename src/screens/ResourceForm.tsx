@@ -539,9 +539,9 @@ export function ResourceForm({
         </section>
       ))}
       {panelsAfter(undefined)}
-      <div className={compact ? "row" : "save-bar"} style={compact ? { justifyContent: "flex-end" } : undefined}>
+      <div className={compact ? "row form-actions" : "save-bar"} style={compact ? { justifyContent: "flex-end" } : undefined}>
         {!compact && dirty ? <span className="dirty">{t.unsaved}</span> : null}
-        {!compact ? <span className="xs muted" style={{ marginLeft: dirty ? 8 : 0 }}><Kbd>Ctrl</Kbd> <Kbd>S</Kbd></span> : null}
+        {!compact ? <span className="xs muted kbd-hint" style={{ marginLeft: dirty ? 8 : 0 }}><Kbd>Ctrl</Kbd> <Kbd>S</Kbd></span> : null}
         <span className="spacer" />
         <Button onClick={() => (onCancel ? onCancel() : navigate(-1))}>{t.cancel}</Button>
         <Button type="submit" variant="primary" busy={pending}>{submitLabel ?? behaviour?.submitLabel?.(ctx) ?? (creating ? t.save : t.saveChanges)}</Button>

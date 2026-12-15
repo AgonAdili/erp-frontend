@@ -137,7 +137,7 @@ export function Home() {
               <ol className="ea-rows">
                 {myWo.map((w) => (
                   <li key={String(w.id)}>
-                    <span className="ea-rows-name"><Link to={`/workorders/work-orders/${w.id}`}><span className="ea-id">{String(w.wo_number || `#${w.id}`)}</span> · {String(w.project ?? "")}</Link>
+                    <span className="ea-rows-name"><Link to={`/workorders/work-orders/${w.id}`}><span className="ea-id">{String(w.wo_number || `#${w.id}`)}</span>{w.project ? <span>{String(w.project)}</span> : null}</Link>
                       <span className="ea-rows-sub">{formatDate(w.work_date)}</span></span>
                     {w.status_label ? <Badge plain tone={statusTone(String(w.status ?? ""))}>{String(w.status_label)}</Badge> : null}
                   </li>

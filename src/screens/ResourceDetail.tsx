@@ -207,7 +207,7 @@ export function Activity({ meta, row }: { meta: ResourceMeta; row: Row }) {
         <textarea id="comment-body" className="form-control" value={body} onChange={(e) => setBody(e.target.value)} placeholder={tr("Напишете коментар…")}
           onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key === "Enter") void post(); }} style={{ minHeight: 72 }} />
         <div className="row-tight" style={{ justifyContent: "flex-end" }}>
-          <span className="xs muted">Ctrl + Enter</span>
+          <span className="xs muted kbd-hint">Ctrl + Enter</span>
           <Button size="sm" variant="primary" icon={Send} busy={posting} disabled={!body.trim()} onClick={() => void post()}>{tr("Објави коментар")}</Button>
         </div>
       </div>

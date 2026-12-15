@@ -76,7 +76,7 @@ export function Profile() {
           </dl>
         </Panel>
         <Panel title={tr("Правни лица")}>
-          <ul className="home-list">
+          <ul className="ea-rows">
             {(session?.access?.entities ?? []).map((e) => (
               <li key={e.id}><span>{e.name}{e.is_primary ? <span className="xs muted">{" "}{tr("· основно")}</span> : null}</span><Badge plain>{e.clearance}</Badge></li>
             ))}

@@ -2,7 +2,7 @@
  * filter popover with chips, sortable columns, column picker, saved views, paging with page size, keyboard row
  * navigation, quick view drawer, the row menu (open, edit, duplicate; delete is never in a row), export, bulk
  * actions. The page's ids are remembered so a record can offer previous / next. */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import React, { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -17,11 +17,12 @@ import { useCount } from "@/components/dashboard";
 import { DateInput, RelatedSelect } from "@/components/inputs";
 import { useTrackTask } from "@/components/tasks";
 import {
-  Badge, Button, Drawer, EmptyState, ErrorState, IconButton, Menu, PageHeader, Popover, SkeletonRows, statusTone,
+  Badge, Button, Drawer, EmptyState, ErrorState, IconButton, Menu, Modal, PageHeader, Popover, SkeletonRows, statusTone,
   Tooltip, useConfirm, useToast, type MenuEntry,
 } from "@/components/ui";
 import { t } from "@/i18n/mk";
 import { displayValue, formatDate, formatNumber, isNumericType } from "@/lib/format";
+import { PHONE, TOUCH_LAYOUT, useMedia } from "@/lib/media";
 import { routeFor, useInvalidateResource, useList } from "@/meta/hooks";
 
 import { ActionButton, actionKind } from "./actions";
@@ -230,7 +231,12 @@ export function ResourceList({ meta, baseQuery, embedded, headerExtra }: {
   // a new record is filled in a dialog over the list (as the employee is)
   const openNew = () => (FULL_PAGE_EDITORS.has(meta.key) ? navigate(`${route}/new`) : setCreating(true));
   const searchRef = useRef<HTMLInputElement>(null);
-  const tableRef = useRef<HTMLTableSectionElement>(null);
+  const tableRef = useRef<HTMLElement>(null);
+  // phones and tablets: a card per record instead of the wide table
+  const touch = useMedia(TOUCH_LAYOUT);
+  // phones: the filters open as a sheet over the list, not a popover under the button
+  const phone = useMedia(PHONE);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [searchText, setSearchText] = useState(state.get("search") ?? "");
 
   const query: Query = useMemo(() => {
@@ -339,6 +345,7 @@ export function ResourceList({ meta, baseQuery, embedded, headerExtra }: {
   const operations = listActions.filter((a) => actionKind(a) === "action");
 
   const filterCount = activeKeys.length;
+  const sortable = columns.filter((c) => c.sortable);
   const toolbar = (
     <div className="list-bar">
       {meta.search ? (
@@ -349,7 +356,11 @@ export function ResourceList({ meta, baseQuery, embedded, headerExtra }: {
             onKeyDown={(e) => { if (e.key === "Enter") set("search", searchText.trim()); if (e.key === "Escape") setSearchText(""); }} />
         </div>
       ) : null}
-      {meta.filters.length ? (
+      {meta.filters.length && phone ? (
+        <Button size="sm" icon={Filter} aria-label={`${t.filters}${filterCount ? `: ${filterCount}` : ""}`} onClick={() => setFiltersOpen(true)}>
+          {t.filters}{filterCount ? <span className="count">{filterCount}</span> : null}
+        </Button>
+      ) : meta.filters.length ? (
         <Popover align="start" trigger={
           <Button size="sm" icon={Filter} aria-label={`${t.filters}${filterCount ? `: ${filterCount}` : ""}`}>
             {t.filters}{filterCount ? <span className="count">{filterCount}</span> : null}
@@ -363,6 +374,15 @@ export function ResourceList({ meta, baseQuery, embedded, headerExtra }: {
             <span className="small muted">{list.data ? `${formatNumber(list.data.count, 0)} ${t.rows}` : ""}</span>
           </div>
         </Popover>
+      ) : null}
+      {touch && sortable.length && (rows.length > 1 || Number(state.get("page") ?? 1) > 1 || ordering) ? (
+        <select className="form-control rl-sort" aria-label={tr("Подреди")} value={ordering} onChange={(e) => set("ordering", e.target.value)}>
+          <option value="">{tr("Стандардно подредување")}</option>
+          {sortable.map((c) => [
+            <option key={c.name} value={c.name}>{c.label} ↑</option>,
+            <option key={`-${c.name}`} value={`-${c.name}`}>{c.label} ↓</option>,
+          ])}
+        </select>
       ) : null}
       <span className="spacer" />
       {list.isFetching && !list.isLoading ? <span className="spinner" style={{ color: "var(--ea-text-3)" }} aria-label={t.loading} /> : null}
@@ -412,6 +432,46 @@ export function ResourceList({ meta, baseQuery, embedded, headerExtra }: {
     ...(meta.permissions.add && !embedded ? [{ label: t.duplicate, icon: Copy, to: `${route}/new?copy=${row.id}` }] : []),
   ];
 
+  // phones and tablets: the record's name (its link) and status on top, the other columns as label / value pairs,
+  // the row menu at the end; selection by a 44px checkbox when bulk actions apply
+  const statusCol = columns.slice(1).find((c) => isStatusColumn(c.name));
+  const cardFields = columns.slice(1).filter((c) => c !== statusCol).slice(0, 8);
+  const cards = (
+    <ul className="rl-cards" ref={tableRef as React.RefObject<HTMLUListElement>} aria-label={meta.title}>
+      {rows.map((row, ri) => {
+        const name = String(row._label ?? row.id);
+        return (
+          <li key={row.id} className={`rl-card${selected.includes(row.id) ? " is-selected" : ""}${ri === cursor ? " active-row" : ""}`}
+            onClick={(e) => { if ((e.target as HTMLElement).closest("a,button,input,label,[role=menu]")) return; navigate(`${route}/${row.id}`); }}>
+            {bulkAllowed ? (
+              <label className="rl-check">
+                <input type="checkbox" aria-label={tr("Избери {0}", name)} checked={selected.includes(row.id)}
+                  onChange={(e) => setSelected((s) => e.target.checked ? [...s, row.id] : s.filter((x) => x !== row.id))} />
+              </label>
+            ) : null}
+            <div className="rl-main">
+              <div className="rl-head">
+                {columns[0] ? <Link to={`${route}/${row.id}`} className="rl-title"><Cell row={row} col={columns[0]} /></Link> : null}
+                {statusCol ? <span className="rl-status"><Cell row={row} col={statusCol} /></span> : null}
+              </div>
+              {cardFields.length ? (
+                <dl className="rl-fields">
+                  {cardFields.map((c) => (
+                    <div key={c.name} className={isNumericType(c.type) ? "is-num" : undefined}>
+                      <dt>{c.label}</dt><dd><Cell row={row} col={c} /></dd>
+                    </div>
+                  ))}
+                </dl>
+              ) : null}
+            </div>
+            <Menu label={`${t.moreActions}: ${name}`} items={[{ label: t.peek, icon: Eye, onSelect: () => setPeek(row.id) }, ...rowMenu(row)]}
+              trigger={<IconButton tip={false} label={`${t.moreActions}: ${name}`} icon={MoreHorizontal} className="rl-menu" />} />
+          </li>
+        );
+      })}
+    </ul>
+  );
+
   const table = list.isLoading ? <SkeletonRows rows={embedded ? 3 : 8} cols={Math.min(columns.length, 6)} />
     : list.error ? <ErrorState error={list.error} onRetry={() => void list.refetch()} />
     : rows.length === 0 ? (
@@ -424,7 +484,7 @@ export function ResourceList({ meta, baseQuery, embedded, headerExtra }: {
           {meta.permissions.add && !embedded ? tr("Креирајте го првиот запис.") : undefined}
         </EmptyState>
       )
-    ) : (
+    ) : touch ? cards : (
       <div className="table-responsive table-wrap" style={{ maxHeight: embedded ? 440 : "calc(100vh - 290px)" }}>
         <table className="table ea-table">
           <caption className="sr-only">{meta.title}</caption>
@@ -451,7 +511,7 @@ export function ResourceList({ meta, baseQuery, embedded, headerExtra }: {
               <th aria-label={t.actions} style={{ width: 44 }} />
             </tr>
           </thead>
-          <tbody ref={tableRef}>
+          <tbody ref={tableRef as React.RefObject<HTMLTableSectionElement>}>
             {rows.map((row, ri) => (
               <tr key={row.id} className={`clickable${selected.includes(row.id) ? " selected" : ""}${ri === cursor ? " active-row" : ""}`}
                 onClick={(e) => { if ((e.target as HTMLElement).closest("a,button,input,[role=menu]")) return; navigate(`${route}/${row.id}`); }}
@@ -529,6 +589,17 @@ export function ResourceList({ meta, baseQuery, embedded, headerExtra }: {
   return (
     <div className={embedded ? "stack-sm" : "stack"}>
       {dialog}
+      {filtersOpen ? (
+        <Modal title={t.filters} description={list.data ? `${formatNumber(list.data.count, 0)} ${t.rows}` : undefined} onClose={() => setFiltersOpen(false)}
+          footer={<>
+            <Button disabled={!filterCount} onClick={() => { const n = new URLSearchParams(); if (state.get("search")) n.set("search", state.get("search")!); setState(n); }}>{t.clearFilters}</Button>
+            <Button variant="primary" onClick={() => setFiltersOpen(false)}>{t.done}</Button>
+          </>}>
+          <div className="filter-panel is-sheet">
+            {meta.filters.map((f) => <FilterControl key={f.name} filter={f} params={state} set={set} />)}
+          </div>
+        </Modal>
+      ) : null}
       {!embedded ? (
         <PageHeader
           title={meta.title}

@@ -17,7 +17,7 @@
  *   (to submit, post or print it). A saved entry keeps its own page.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowDown, ArrowUp, BookOpen, CheckCheck, Columns3, Copy, FileSpreadsheet, Link2, Plus, Printer, Save, Trash2,
@@ -29,7 +29,7 @@ import { useStored } from "@/app/prefs";
 import { useSession } from "@/auth/session";
 import { DateInput, DecimalInput, RelatedSelect, rowLabel } from "@/components/inputs";
 import {
-  Alert, Badge, Button, Drawer, ErrorState, Field, IconButton, Kbd, Modal, PageHeader, Panel, Popover, Skeleton,
+  Alert, Badge, Button, Drawer, ErrorState, Field, IconButton, Kbd, LinkButton, Modal, PageHeader, Panel, Popover, Skeleton,
   SkeletonPanel, statusTone, Tabs, useConfirm, useToast,
 } from "@/components/ui";
 import { tr } from "@/i18n";
@@ -39,6 +39,7 @@ import { formatDate, formatMoney, num, todayISO } from "@/lib/format";
 import { routeFor, useInvalidateResource, useRecord } from "@/meta/hooks";
 
 import { ActionButton, actionApplies } from "./actions";
+import { AccountCardTable, accountCardHref, useAccountCard } from "./accountCard";
 import { OpenItemsPicker, PartnerCardTable } from "./openItems";
 import { Activity, Attachments } from "./ResourceDetail";
 
@@ -829,12 +830,6 @@ function ColumnSettings({ prefs, setPrefs }: { prefs: ColumnPrefs; setPrefs: (p:
 
 // ── account card ────────────────────────────────────────────────────────────
 
-interface CardRow { line_id: number; entry_id: number; entry_number: string; period_date: string; journal_type: string;
-  account_code: string; document_number: string; link_key: string; partner: string; description: string;
-  debit: string; credit: string; balance: string }
-interface CardData { account: { account_code: string; account_name: string }; from: string; to: string;
-  opening_balance: string; rows: CardRow[]; total_debit: string; total_credit: string; closing_balance: string }
-
 function AccountCard({ account, accountLabel, partner, partnerLabel, accountField, partnerField, onClose }: {
   account: number | null; accountLabel: string; partner: number | null; partnerLabel: string;
   accountField?: FieldMeta; partnerField?: FieldMeta; onClose: () => void;
@@ -847,11 +842,7 @@ function AccountCard({ account, accountLabel, partner, partnerLabel, accountFiel
   const [from, setFrom] = useState<string | null>(null);
   const [to, setTo] = useState<string | null>(null);
   const query: Query = { account: acc ?? undefined, partner: part ?? undefined, link_key: linkKey || undefined, from, to };
-  const q = useQuery({
-    queryKey: ["account-card", query],
-    queryFn: () => api.get<CardData>("/accounting/ledger/account-card/", query),
-    enabled: Boolean(acc) && mode === "account",
-  });
+  const q = useAccountCard(query, mode === "account");
   const d = mode === "account" ? q.data : undefined;
   const cardPartner = part ?? partner;
   return (
@@ -886,36 +877,12 @@ function AccountCard({ account, accountLabel, partner, partnerLabel, accountFiel
         {mode === "account" && q.isLoading && acc ? <SkeletonPanel /> : null}
         {mode === "account" && q.error ? <ErrorState error={q.error} onRetry={() => void q.refetch()} /> : null}
         {d ? (
-          <div className="table-wrap">
-            <table className="table ea-table compact je-card">
-              <caption className="small muted">{`${d.account.account_code} ${d.account.account_name} · ${formatDate(d.from)} – ${formatDate(d.to)}`}</caption>
-              <thead>
-                <tr>
-                  <th>{tr("Дат. на период")}</th><th>{tr("Налог")}</th><th>{tr("Документ")}</th><th>{tr("Врска")}</th>
-                  <th>{tr("Партнер")}</th><th>{tr("Опис")}</th><th className="num">{tr("Должи")}</th>
-                  <th className="num">{tr("Побарува")}</th><th className="num">{tr("Салдо")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr className="je-card-open"><td colSpan={8}>{tr("Почетно салдо")}</td><td className="num">{formatMoney(d.opening_balance)}</td></tr>
-                {d.rows.map((r) => (
-                  <tr key={r.line_id}>
-                    <td>{formatDate(r.period_date)}</td>
-                    <td className="mono nowrap"><Link to={`/accounting/journal-entries/${r.entry_id}`}>{r.entry_number || `#${r.entry_id}`}</Link></td>
-                    <td>{r.document_number}</td><td>{r.link_key}</td><td>{r.partner}</td><td className="je-card-desc">{r.description}</td>
-                    <td className="num">{num(r.debit) ? formatMoney(r.debit) : ""}</td>
-                    <td className="num">{num(r.credit) ? formatMoney(r.credit) : ""}</td>
-                    <td className={`num${num(r.balance) < 0 ? " neg" : ""}`}>{formatMoney(r.balance)}</td>
-                  </tr>
-                ))}
-                {d.rows.length === 0 ? <tr><td colSpan={9} className="muted">{tr("Нема книжења во периодот.")}</td></tr> : null}
-              </tbody>
-              <tfoot>
-                <tr><td colSpan={6}>{tr("Промет / крајно салдо")}</td><td className="num">{formatMoney(d.total_debit)}</td>
-                  <td className="num">{formatMoney(d.total_credit)}</td><td className="num">{formatMoney(d.closing_balance)}</td></tr>
-              </tfoot>
-            </table>
-          </div>
+          <>
+            <div className="row">
+              <LinkButton size="sm" to={accountCardHref(query)}>{tr("Отвори цела страница")}</LinkButton>
+            </div>
+            <AccountCardTable data={d} caption />
+          </>
         ) : null}
       </div>
     </Drawer>

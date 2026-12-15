@@ -11,8 +11,8 @@ export type Section = (typeof SECTIONS)[number];
 export interface NavLink {
   to: string;
   label: string;
-  /** Permission code; without one the link shows when the group has any viewable resource. */
-  code?: string;
+  /** Permission code (or codes: any one of them); without one the link shows when the group has any viewable resource. */
+  code?: string | string[];
   /** The module's overview (dashboard). */
   overview?: boolean;
 }
@@ -110,6 +110,7 @@ export const NAV_RAW: NavGroup[] = [
   {
     key: "accounting", label: tr("Сметководство"), icon: icon("card-linear"), section: tr("Финансии"), module: "accounting", segments: ["accounting"],
     links: [{ to: "/accounting", label: tr("Преглед"), code: "accounting.dashboard.view", overview: true },
+      { to: "/accounting/account-card", label: tr("Конто картица"), code: ["accounting.general_ledger.view", "accounting.journal_entries.view"] },
       { to: "/accounting/matching", label: tr("Затворање ставки"), code: "accounting.journal_entries.view" },
       { to: "/accounting/auto-posting", label: tr("Автоматско книжење"), code: "accounting.auto_posting.view" }],
     primary: ["accounting/journal-entries", "accounting/ledger", "accounting/accounts", "accounting/fiscal-periods",

@@ -12,7 +12,7 @@ export function useDocumentTitle(title: string | undefined) {
 
 /** FE page wrapper. `board` = a module overview or Home (FE .ea-board: board panel titles, numbered sections).
  * The module colour (data-module) is set once on <main> by the shell. */
-export function Page({ title, children, narrow, board }: { title?: string; children: ReactNode; narrow?: boolean; board?: boolean }) {
+export function Page({ title, children, narrow, board, className }: { title?: string; children: ReactNode; narrow?: boolean; board?: boolean; className?: string }) {
   useDocumentTitle(title);
-  return <div className={`ea-page${board ? " ea-board" : ""}${narrow ? " is-narrow" : ""}`}>{children}</div>;
+  return <div className={`ea-page${board ? " ea-board" : ""}${narrow ? " is-narrow" : ""}${className ? ` ${className}` : ""}`}>{children}</div>;
 }
