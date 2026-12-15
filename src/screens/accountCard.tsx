@@ -12,15 +12,16 @@ import { Link, useSearchParams } from "react-router-dom";
 
 import { API_BASE, api, download, openInNewTab, type Query } from "@/api/client";
 import type { ResourceMeta, Row } from "@/api/types";
+import { useStored } from "@/app/prefs";
 import { useSession } from "@/auth/session";
 import { Kpi, Kpis } from "@/components/dashboard";
-import { FileSpreadsheet, Filter, Printer } from "@/components/icons";
+import { ChevronLeft, ChevronRight, FileSpreadsheet, Filter, Printer } from "@/components/icons";
 import { DateInput, RelatedSelect, rowLabel } from "@/components/inputs";
-import { Alert, Button, EmptyState, ErrorState, Field, LinkButton, PageHeader, Panel, SkeletonPanel } from "@/components/ui";
+import { Alert, Button, EmptyState, ErrorState, Field, IconButton, LinkButton, PageHeader, Panel, SkeletonPanel } from "@/components/ui";
 import { tr } from "@/i18n";
 import { t } from "@/i18n/mk";
 import { Page } from "@/layout/Page";
-import { formatDate, formatMoney, num } from "@/lib/format";
+import { formatDate, formatMoney, formatNumber, num } from "@/lib/format";
 import { TOUCH_LAYOUT, useMedia } from "@/lib/media";
 import { useRecord } from "@/meta/hooks";
 
@@ -31,7 +32,11 @@ export interface CardRow { line_id: number; entry_id: number; entry_number: stri
   debit: string; credit: string; balance: string }
 export interface CardData { account: { id: number; account_code: string; account_name: string; is_posting_account?: boolean };
   from: string; to: string; opening_balance: string; rows: CardRow[]; total_debit: string; total_credit: string;
-  closing_balance: string; row_count?: number }
+  closing_balance: string; row_count?: number;
+  /** The opening balance's two sides: the year's turnover before `from` and the opening entry (400). */
+  opening_debit?: string; opening_credit?: string;
+  /** With ?page_size=: one page of lines; carried_balance is the balance before its first line. */
+  count?: number; page?: number; pages?: number; page_size?: number; carried_balance?: string }
 
 const CARD_ENDPOINT = "/accounting/ledger/account-card/";
 const PRINT_ENDPOINT = "/accounting/ledger/account-card/print/";
@@ -55,10 +60,14 @@ export function useAccountCard(query: Query, enabled = true) {
     queryKey: ["account-card", query],
     queryFn: () => api.get<CardData>(CARD_ENDPOINT, query),
     enabled: enabled && Boolean(query.account),
+    placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[1] as Query | undefined)?.account === query.account ? prev : undefined,
   });
 }
 
 const money = (v: string) => (num(v) ? formatMoney(v) : "");
+const PAGE_SIZES = [25, 50, 100, 200];
+/** A later page starts from the balance the previous page ended with, not from the opening balance. */
+const carried = (data: CardData) => (data.page ?? 1) > 1;
 
 /** The card as a table: the opening balance, the lines with their running balance, the turnover and closing balance. */
 export function AccountCardTable({ data, caption }: { data: CardData; caption?: boolean }) {
@@ -74,7 +83,17 @@ export function AccountCardTable({ data, caption }: { data: CardData; caption?: 
           </tr>
         </thead>
         <tbody>
-          <tr className="je-card-open"><td colSpan={6}>{tr("Почетно салдо")}</td><td className="num">{formatMoney(data.opening_balance)}</td></tr>
+          {carried(data) ? (
+            <tr className="je-card-open">
+              <td colSpan={6}>{tr("Пренос од претходна страна")}</td><td className="num">{formatMoney(data.carried_balance ?? "")}</td>
+            </tr>
+          ) : (
+            <tr className="je-card-open">
+              <td colSpan={4}>{tr("Почетно салдо")}</td>
+              <td className="num">{money(data.opening_debit ?? "")}</td><td className="num">{money(data.opening_credit ?? "")}</td>
+              <td className="num">{formatMoney(data.opening_balance)}</td>
+            </tr>
+          )}
           {data.rows.map((r) => (
             <tr key={r.line_id}>
               <td>{formatDate(r.period_date)}</td>
@@ -106,8 +125,10 @@ export function AccountCardTable({ data, caption }: { data: CardData; caption?: 
 function AccountCardList({ data }: { data: CardData }) {
   return (
     <ol className="ac-list" aria-label={tr("Конто картица")}>
-      <li className="ac-line is-open"><span className="ac-what">{tr("Почетно салдо")}</span>
-        <span className="ac-bal num">{formatMoney(data.opening_balance)}</span></li>
+      <li className="ac-line is-open">
+        <span className="ac-what">{carried(data) ? tr("Пренос од претходна страна") : tr("Почетно салдо")}</span>
+        <span className="ac-bal num">{formatMoney((carried(data) ? data.carried_balance : undefined) ?? data.opening_balance)}</span>
+      </li>
       {data.rows.map((r) => {
         const who = r.partner_name || r.partner;
         const meta = [who ? r.description : "", r.document_number,
@@ -147,6 +168,35 @@ function CardFigures({ data }: { data: CardData }) {
   );
 }
 
+/** Which lines are shown, the page size and previous / next (the list pages' pager). */
+function CardPager({ data, pageSize, setPage, setPageSize }: {
+  data: CardData; pageSize: number; setPage: (n: number) => void; setPageSize: (n: number) => void;
+}) {
+  const page = data.page ?? 1;
+  const pages = data.pages ?? 1;
+  const count = data.count ?? data.rows.length;
+  const size = data.page_size ?? pageSize;
+  return (
+    <div className="pager ac-pager">
+      <span className="num">{formatNumber((page - 1) * size + 1, 0)}–{formatNumber(Math.min(page * size, count), 0)} {t.of} {formatNumber(count, 0)}</span>
+      <label className="row-tight">
+        <select className="form-control sm ac-size" value={pageSize} aria-label={t.perPage} onChange={(e) => setPageSize(Number(e.target.value))}>
+          {PAGE_SIZES.map((n) => <option key={n} value={n}>{n}</option>)}
+        </select>
+        <span>{t.perPage}</span>
+      </label>
+      <span className="spacer" />
+      {pages > 1 ? (
+        <>
+          <IconButton label={tr("Претходна страна")} icon={ChevronLeft} size="sm" variant="default" disabled={page <= 1} onClick={() => setPage(page - 1)} />
+          <span className="num">{t.page} {page} {t.of} {pages}</span>
+          <IconButton label={tr("Следна страна")} icon={ChevronRight} size="sm" variant="default" disabled={page >= pages} onClick={() => setPage(page + 1)} />
+        </>
+      ) : null}
+    </div>
+  );
+}
+
 /** The label of a record picked in the address (?partner=12): the picker shows a name, not the id. */
 function useLabel(endpoint: string, id: string) {
   const q = useRecord(endpoint, id || undefined);
@@ -157,13 +207,17 @@ export function AccountCardScreen() {
   const [params, setParams] = useSearchParams();
   const touch = useMedia(TOUCH_LAYOUT);
   const get = (k: (typeof KEYS)[number]) => params.get(k) ?? "";
-  const set = (k: (typeof KEYS)[number], v: string | number | null) => {
+  const set = (k: (typeof KEYS)[number] | "page", v: string | number | null) => {
     const next = new URLSearchParams(params);
     if (v === null || v === "") next.delete(k); else next.set(k, String(v));
-    setParams(next, { replace: true });
+    if (k !== "page") next.delete("page");          // another card: back to its first page
+    setParams(next, { replace: k !== "page" });
   };
+  // the filters (also what print and Excel get) and the page of lines shown
   const query: Query = Object.fromEntries(KEYS.map((k) => [k, get(k) || undefined]));
-  const card = useAccountCard(query);
+  const [pageSize, setPageSize] = useStored<number>("accountCardPageSize", 50);
+  const page = Math.max(1, Number(params.get("page")) || 1);
+  const card = useAccountCard({ ...query, page, page_size: pageSize });
   const d = card.data;
   const partnerLabel = useLabel(PARTNERS.endpoint, get("partner"));
   const projectLabel = useLabel(PROJECTS.endpoint, get("project"));
@@ -229,8 +283,14 @@ export function AccountCardScreen() {
           {d.account.is_posting_account === false
             ? <Alert tone="info">{tr("Синтетичко конто: ставките на сите конта што почнуваат со {0}.", d.account.account_code)}</Alert> : null}
           <CardFigures data={d} />
-          <Panel flush title={tr("Книжења")} sub={tr("{0} ставки на картицата", d.rows.length)}>
-            {touch ? <AccountCardList data={d} /> : <AccountCardTable data={d} />}
+          <Panel flush title={tr("Книжења")} sub={tr("{0} ставки на картицата", formatNumber(d.count ?? d.rows.length, 0))}
+            foot={(d.count ?? 0) > PAGE_SIZES[0] ? (
+              <CardPager data={d} pageSize={pageSize} setPage={(n) => set("page", n > 1 ? n : null)}
+                setPageSize={(n) => { setPageSize(n); set("page", null); }} />
+            ) : null}>
+            <div className={card.isPlaceholderData ? "is-refreshing" : undefined}>
+              {touch ? <AccountCardList data={d} /> : <AccountCardTable data={d} />}
+            </div>
           </Panel>
         </>
       ) : null}

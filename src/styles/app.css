@@ -797,7 +797,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--ea-brand); }
 .je-card td.je-card-desc { white-space: normal; min-width: 240px; }
 .je-card-partner { display: block; }
 .je-card-sub { display: block; color: var(--ea-text-2); font-size: var(--ea-fs-12); }
-.je-card td.je-card-ref { white-space: normal; min-width: 110px; overflow-wrap: anywhere; }
+.je-card td.je-card-ref { white-space: normal; min-width: 124px; overflow-wrap: anywhere; }
 .je-card-link { display: block; color: var(--ea-text-2); font-size: var(--ea-fs-12); }
 .je-card thead th { white-space: normal; vertical-align: bottom; line-height: 1.25; }
 .je-card-open > td { background: var(--ea-subtle); font-weight: var(--ea-fw-semibold); }
@@ -1290,3 +1290,8 @@ html:not(.touch-page) .ac-f.is-date { flex: 0 0 auto; }
 /* the picker's clear button: a full touch target on phones and tablets, the text kept clear of it */
 .touch-page .combo-clear { width: 44px; height: 44px; right: 0; }
 .touch-page .combo-control :where(.input, .form-control) { padding-right: 44px; }
+/* the card's pager sits in the panel's foot (which has the padding and the rule above it) */
+.panel-foot > .pager.ac-pager { display: flex; align-items: center; gap: var(--ea-sp-3); flex: 1 1 100%; flex-wrap: wrap;
+  padding: 0; border-top: 0; font-size: var(--ea-fs-14); color: var(--ea-text-2); }
+.ac-pager .ac-size { width: 80px; }
+.is-refreshing { opacity: .55; transition: opacity var(--ea-dur-2) var(--ea-ease); }

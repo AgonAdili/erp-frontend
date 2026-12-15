@@ -24,12 +24,17 @@ const CARD = {
   ],
 };
 
-function mockApi() {
+function mockApi(paged = false) {
   const calls: string[] = [];
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
     const url = new URL(String(input instanceof Request ? input.url : input), "http://x");
     calls.push(url.pathname + url.search);
-    if (url.pathname.endsWith("/accounting/ledger/account-card/")) return json(CARD);
+    if (url.pathname.endsWith("/accounting/ledger/account-card/")) {
+      if (!paged) return json(CARD);
+      const page = Number(url.searchParams.get("page"));          // 60 lines, 50 a page: line 1 on page 1, line 2 on page 2
+      return json({ ...CARD, count: 60, pages: 2, page, page_size: 50, rows: [CARD.rows[page - 1]],
+        carried_balance: page === 1 ? CARD.opening_balance : "350.00" });
+    }
     return json({ count: 0, page: 1, page_size: 20, pages: 1, results: [] });
   });
   return calls;
@@ -65,7 +70,8 @@ describe("AccountCardScreen", () => {
     open("/accounting/account-card?account=3&link_key=Ф-1&from=2026-10-01&to=2026-10-31");
     const table = await screen.findByRole("table");
     const card = calls.find((c) => c.startsWith("/api/v1/accounting/ledger/account-card/"))!;
-    expect(new URLSearchParams(card.split("?")[1])).toEqual(new URLSearchParams({ account: "3", link_key: "Ф-1", from: "2026-10-01", to: "2026-10-31" }));
+    expect(Object.fromEntries(new URLSearchParams(card.split("?")[1]))).toEqual(
+      { account: "3", link_key: "Ф-1", from: "2026-10-01", to: "2026-10-31", page: "1", page_size: "50" });
     const rows = within(table).getAllByRole("row");
     expect(rows[1].textContent).toContain("Почетно салдо");
     expect(rows[2].textContent).toContain("Партнер АД");          // the name, not the code
@@ -84,5 +90,22 @@ describe("AccountCardScreen", () => {
     const url = new URL(String(opened.mock.calls[0][0]), "http://x");
     expect(url.pathname).toBe("/api/v1/accounting/ledger/account-card/print/");
     expect(Object.fromEntries(url.searchParams)).toEqual({ account: "3", from: "2026-10-01", to: "2026-10-31" });
+  });
+
+  it("pages through the lines, carrying the balance over, while print keeps the whole card", async () => {
+    const calls = mockApi(true);
+    const opened = vi.spyOn(window, "open").mockImplementation(() => null);
+    open("/accounting/account-card?account=3");
+    await screen.findByText("26-470-00001");
+    expect(screen.getByText(/1–50/).textContent).toContain("60");
+    await userEvent.click(screen.getByRole("button", { name: "Следна страна" }));
+    await screen.findByText("26-410-00002");
+    expect(calls.at(-1)).toContain("page=2");
+    const first = within(screen.getByRole("table")).getAllByRole("row")[1];
+    expect(first.textContent).toContain("Пренос од претходна страна");
+    expect(first.textContent).toContain("350,00");
+    await userEvent.click(screen.getByRole("button", { name: "Печати" }));
+    const url = new URL(String(opened.mock.calls[0][0]), "http://x");
+    expect(url.searchParams.has("page") || url.searchParams.has("page_size")).toBe(false);
   });
 });
