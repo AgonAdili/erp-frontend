@@ -127,6 +127,8 @@ function FkLabel({ endpoint, id }: { endpoint: string; id: string }) {
 }
 
 function chipFor(meta: ResourceMeta, key: string, value: string): { label: ReactNode; value: ReactNode } {
+  // "my turn" in the procurement flow (a server filter, not a field)
+  if (key === "awaiting_me") return { label: tr("Чека на мене"), value: t.yes };
   const base = key.replace(/__(gte|lte|exact|in|icontains)$/, "");
   const f = meta.filters.find((x) => x.name === base);
   const label = f?.label ?? base;
@@ -208,8 +210,16 @@ function ViewsMenu({ meta, state, apply }: { meta: ResourceMeta; state: URLSearc
 
 // ── list ─────────────────────────────────────────────────────────────────────
 
-export function ResourceList({ meta, baseQuery, embedded, headerExtra }: {
+export function ResourceList({ meta, baseQuery, embedded, headerExtra, extraActions, bulkExtra, above, onAdd }: {
   meta: ResourceMeta; baseQuery?: Query; embedded?: boolean; headerExtra?: ReactNode;
+  /** A screen's own buttons in the page head, before Add (the register's Scan and Print labels). */
+  extraActions?: ReactNode;
+  /** A screen's own buttons for the selected rows (print their labels); rows become selectable for them. */
+  bulkExtra?: (ids: number[], clear: () => void) => ReactNode;
+  /** Shown between the head and the list (a screen's quick filters). */
+  above?: ReactNode;
+  /** Add opens this instead of the generic form dialog. */
+  onAdd?: () => void;
 }) {
   const [params, setParams] = useSearchParams();
   const [localParams, setLocalParams] = useState(() => new URLSearchParams());
@@ -229,7 +239,7 @@ export function ResourceList({ meta, baseQuery, embedded, headerExtra }: {
   const invalidate = useInvalidateResource(meta.endpoint);
   const [creating, setCreating] = useState(false);
   // a new record is filled in a dialog over the list (as the employee is)
-  const openNew = () => (FULL_PAGE_EDITORS.has(meta.key) ? navigate(`${route}/new`) : setCreating(true));
+  const openNew = () => (onAdd ? onAdd() : FULL_PAGE_EDITORS.has(meta.key) ? navigate(`${route}/new`) : setCreating(true));
   const searchRef = useRef<HTMLInputElement>(null);
   const tableRef = useRef<HTMLElement>(null);
   // phones and tablets: a card per record instead of the wide table
@@ -276,7 +286,7 @@ export function ResourceList({ meta, baseQuery, embedded, headerExtra }: {
   const route = routeFor(meta.endpoint);
   const rows = list.data?.results ?? [];
   const allIds = rows.map((r) => r.id);
-  const bulkAllowed = !embedded && (meta.permissions.delete || meta.bulk_actions.length > 0);
+  const bulkAllowed = !embedded && (meta.permissions.delete || meta.bulk_actions.length > 0 || Boolean(bulkExtra));
   const sFilter = embedded ? undefined : statusFilter(meta);
   const here = `${location.pathname}${location.search}`;
   const columns = meta.columns.filter((c) => !hidden.includes(c.name));
@@ -615,6 +625,7 @@ export function ResourceList({ meta, baseQuery, embedded, headerExtra }: {
             {exportItems.length ? (
               <Menu label={t.export} items={exportItems} trigger={<Button icon={Download}>{t.export}</Button>} />
             ) : null}
+            {extraActions}
             {meta.permissions.add ? (
               <Tooltip content={<>{t.addNew} <kbd>N</kbd></>}>
                 <Button variant="primary" icon={Plus} onClick={() => openNew()}>{t.add}</Button>
@@ -629,12 +640,14 @@ export function ResourceList({ meta, baseQuery, embedded, headerExtra }: {
           {[...reports, ...operations.slice(2)].map((a) => <ActionButton key={a.name} meta={meta} action={a} onDone={invalidate} domId={`act-${a.name}`} />)}
         </div>
       ) : null}
+      {above}
       {sFilter ? <StatusOverview meta={meta} filter={sFilter} base={{ ...baseQuery, search: state.get("search") ?? undefined }}
         value={state.get(sFilter.name) ?? ""} onPick={(v) => set(sFilter.name, v)} /> : null}
       {body}
       {selected.length && bulkAllowed ? (
         <div className="bulk-bar" role="region" aria-label={t.selected}>
           <span className="small strong">{selected.length} {t.selected}</span>
+          {bulkExtra?.(selected, () => setSelected([]))}
           {meta.bulk_actions.map((b) => {
             // only when every selected row is in a state the action applies to (e.g. approve drafts only)
             const misfit = Object.keys(b.when ?? {}).length > 0 && selected.some((id) => {

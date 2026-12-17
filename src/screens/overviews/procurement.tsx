@@ -31,6 +31,9 @@ export function ProcurementOverview() {
               { key: "pay", label: tr("Подготвени за плаќање"), count: d.invoices.ready_for_payment, done: true, to: listUrl("procurement/invoices", { status: "READY_FOR_PAYMENT" }) },
             ]} />
             <Kpis>
+              <Kpi label={tr("Чекаат на вас")} value={formatNumber(d.requests.awaiting_me ?? 0, 0)}
+                sub={tr("барања каде следниот чекор е ваш")} tone={num(d.requests.awaiting_me) ? "attention" : undefined}
+                to={listUrl("procurement/requests", { awaiting_me: "1" })} />
               <Kpi label={tr("Отворени нарачки")} value={formatWhole(d.orders.value_open)} unit="MKD" sub={tr("нарачано, сè уште неиспорачано")} trend={trend.map((r) => num(r.ordered))} />
               <Kpi label={tr("Неплатени фактури")} value={formatWhole(d.invoices.unpaid_value)} unit="MKD" sub={tr("{0} оспорени", d.invoices.disputed)} tone={d.invoices.disputed ? "attention" : undefined} />
               <Kpi label={tr("Итни барања")} value={formatNumber(d.requests.emergency, 0)} sub={tr("отворени, означени како итни")} tone={d.requests.emergency ? "alarm" : undefined}

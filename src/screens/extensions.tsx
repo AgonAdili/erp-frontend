@@ -9,7 +9,7 @@ import { api, API_BASE, download } from "@/api/client";
 import type { ResourceMeta, Row } from "@/api/types";
 import { Bullet, Kpi, Kpis, Meter } from "@/components/dashboard";
 import {
-  Alert, Badge, Button, EmptyState, ErrorState, Panel, Skeleton, SkeletonPanel, statusTone,
+  Alert, Badge, Button, EmptyState, ErrorState, Panel, SkeletonPanel, statusTone,
 } from "@/components/ui";
 import { t } from "@/i18n/mk";
 import { formatWhole, formatMoney, formatNumber, num } from "@/lib/format";
@@ -427,24 +427,6 @@ function MpinDetail({ meta, row }: { meta: ResourceMeta; row: Row }) {
   );
 }
 
-// ── asset stocktake ──────────────────────────────────────────────────────────
-
-function StocktakeSummary({ meta, row }: { meta: ResourceMeta; row: Row }) {
-  const q = useQuery({ queryKey: ["stocktake-summary", row.id, row.version], queryFn: () => api.get<Record<string, unknown>>(`${meta.endpoint}${row.id}/summary/`) });
-  if (q.isLoading) return <Skeleton height={90} />;
-  if (!q.data) return null;
-  const entries = Object.entries(q.data).filter(([, v]) => typeof v === "number" || (typeof v === "string" && /^-?\d+(\.\d+)?$/.test(v)));
-  if (!entries.length) return null;
-  const LABELS: Record<string, string> = { total: tr("Вкупно ставки"), counted: tr("Пописани"), found: tr("Пронајдени"), missing: tr("Недостасуваат"),
-    moved: tr("На друга локација"), pending: tr("Непописани"), surplus: tr("Вишок") };
-  return (
-    <Kpis>
-      {entries.map(([k, v]) => <Kpi key={k} label={LABELS[k] ?? k.replace(/_/g, " ")} value={formatNumber(v, 0)}
-        tone={/missing|surplus/.test(k) && num(v) > 0 ? "attention" : undefined} />)}
-    </Kpis>
-  );
-}
-
 /** Nested row fields shown by a custom panel instead of the generic table. */
 export const HANDLED_ROWS: Record<string, string[]> = { "offers.offers": ["items"] };
 
@@ -458,7 +440,6 @@ export const CUSTOM: Record<string, Extension> = {
   "projects.boqs": BoqRecord,
   "master_data.projects": ProjectOverview,
   "partners.partners": PartnerOverview,
-  "accounting.asset_stocktake": StocktakeSummary,
   "accounting.chart_of_accounts": AccountCardPanel,
 };
 
@@ -469,4 +450,4 @@ export const PLAIN_HEADER = new Set(["master_data.projects"]);
 /** Custom panels shown across the whole page above the fields and the side column (a project's figures). */
 export const PANELS_WIDE = new Set(["master_data.projects"]);
 
-export const PANELS_FIRST = new Set(["offers.boqs", "projects.boqs", "budget.budgets", "partners.partners", "accounting.asset_stocktake", "hr.payroll"]);
+export const PANELS_FIRST = new Set(["offers.boqs", "projects.boqs", "budget.budgets", "partners.partners", "hr.payroll"]);

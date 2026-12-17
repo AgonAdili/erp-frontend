@@ -30,6 +30,26 @@ const NEW_DIALOGS: Record<string, NewDialog> = {
   "accounting.journal_entries": lazy(async () => ({ default: (await import("./journalEntry")).JournalEntryDialog })),
 };
 
+/** Resources with their own list and record screens (the record still edits in the generic form dialog). */
+type ListPage = ComponentType<{ meta: ResourceMeta }>;
+type RecordPage = ComponentType<{ meta: ResourceMeta; id: string; edit?: boolean }>;
+const assets = () => import("./assets/pages");
+const LIST_PAGES: Record<string, ListPage> = {
+  "accounting.fixed_assets": lazy(async () => ({ default: (await assets()).AssetRegister })),
+  "accounting.asset_stocktake": lazy(async () => ({ default: (await assets()).StocktakeList })),
+  "accounting.depreciation": lazy(async () => ({ default: (await assets()).DepreciationRunList })),
+};
+const RECORD_PAGES: Record<string, RecordPage> = {
+  "accounting.fixed_assets": lazy(async () => ({ default: (await assets()).AssetCard })),
+  "accounting.asset_stocktake": lazy(async () => ({ default: (await assets()).StocktakePage })),
+};
+
+/** The resource's list: its own screen, or the generic one. */
+function ListOf({ meta }: { meta: ResourceMeta }) {
+  const Own = LIST_PAGES[meta.key];
+  return Own ? <Suspense fallback={<Spinner />}><Own meta={meta} /></Suspense> : <ResourceList meta={meta} />;
+}
+
 /** Only in-app paths are followed (never an outside URL). */
 export function safeFrom(from: string | null): string | null {
   return from && from.startsWith("/") && !from.startsWith("//") ? from : null;
@@ -85,7 +105,7 @@ function NewRecord({ meta, endpoint }: { meta: ResourceMeta; endpoint: string })
   const back = useBack(meta, from);
   return (
     <Page title={title}>
-      <ResourceList meta={meta} />
+      <ListOf meta={meta} />
       {copyId && copied.isLoading ? null : (
         <ResourceFormDialog meta={meta} title={title} defaults={prefill} onClose={back}
           onSaved={() => { invalidate(); back(); }} />
@@ -122,6 +142,15 @@ export function ResourceScreen({ mode }: { mode: "list" | "new" | "detail" | "ed
     );
   }
   if (mode === "new") return m.permissions.add ? <NewRecord meta={m} endpoint={endpoint} /> : <Forbidden />;
+  const OwnRecord = RECORD_PAGES[m.key];
+  if (OwnRecord && id && (mode === "detail" || mode === "edit")) {
+    if (mode === "edit" && !m.permissions.edit) return <Forbidden />;
+    return (
+      <div className="ea-page" key={`${id}-${mode}`}>
+        <Suspense fallback={<Spinner />}><OwnRecord meta={m} id={id} edit={mode === "edit"} /></Suspense>
+      </div>
+    );
+  }
   if (mode === "edit" && id) {
     if (!m.permissions.edit) return <Forbidden />;
     return <div className="ea-page" key={`${id}-edit`}><ResourceDetail meta={m} id={id} edit /></div>;
@@ -129,5 +158,5 @@ export function ResourceScreen({ mode }: { mode: "list" | "new" | "detail" | "ed
   if (mode === "detail" && id) {
     return <div className="ea-page" key={id}><ResourceDetail meta={m} id={id} /></div>;
   }
-  return <Page title={m.title}><ResourceList meta={m} /></Page>;
+  return <Page title={m.title}><ListOf meta={m} /></Page>;
 }

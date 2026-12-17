@@ -1,6 +1,7 @@
 /** Server-declared actions: state transitions and operations (POST, optional input form), reports (GET,
  * rendered from their JSON) and downloads. Shown only when allowed and when the record's state matches. */
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 
 import { api, ApiError, buildUrl, newIdempotencyKey, type Query } from "@/api/client";
 import type { ActionInput, ActionMeta, ResourceMeta, Row } from "@/api/types";
@@ -254,7 +255,15 @@ function GenericActionButton({
 
 /** An action button: a whole form for actions that have one (actionForms.tsx), otherwise the generic dialog. */
 export function ActionButton(props: Parameters<typeof GenericActionButton>[0]) {
+  const navigate = useNavigate();
   const Custom = ACTION_FORMS[`${props.meta.key}:${props.action.name}`];
-  if (Custom) return actionApplies(props.action, props.row) ? <Custom {...props} /> : null;
-  return <GenericActionButton {...props} />;
+  // an action that makes a record (an RFQ, an order, a receipt, an invoice) opens it: the work continues there
+  const opens = props.action.opens;
+  const onDone = opens ? (res: unknown) => {
+    props.onDone?.(res);
+    const id = res && typeof res === "object" ? (res as { id?: unknown }).id : undefined;
+    if (typeof id === "number") navigate(`/${opens}/${id}`);
+  } : props.onDone;
+  if (Custom) return actionApplies(props.action, props.row) ? <Custom {...props} onDone={onDone} /> : null;
+  return <GenericActionButton {...props} onDone={onDone} />;
 }

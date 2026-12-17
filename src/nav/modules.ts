@@ -83,7 +83,8 @@ export const NAV_RAW: NavGroup[] = [
   {
     key: "assets", label: tr("Основни средства"), icon: icon("buildings-2-linear"), section: tr("Финансии"), module: "accounting", segments: ["assets"],
     links: [{ to: "/assets", label: tr("Преглед"), overview: true }],
-    primary: ["assets/fixed-assets", "assets/depreciation-runs", "assets/transfers", "assets/disposals", "assets/stocktakes", "assets/locations"],
+    // the register, then the processes in the order of the year; setup (classes, groups, locations) in the fold
+    primary: ["assets/fixed-assets", "assets/stocktakes", "assets/depreciation-runs", "assets/transfers", "assets/disposals"],
   },
   {
     key: "people", label: tr("Човечки ресурси"), icon: icon("users-group-rounded-linear"), section: tr("Оператива"), module: "hr", segments: ["hr", "people"],

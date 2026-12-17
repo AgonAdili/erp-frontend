@@ -142,6 +142,8 @@ export interface ActionMeta {
   download: boolean;
   kind?: "action" | "report" | "download";
   allowed: boolean;
+  /** The resource path ("procurement/rfqs") of the record the action creates: it is opened afterwards. */
+  opens?: string;
 }
 
 export interface ResourceMeta {

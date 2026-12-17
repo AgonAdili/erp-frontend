@@ -6,11 +6,11 @@ import { useQuery } from "@tanstack/react-query";
 import { api, ApiError, API_BASE, newIdempotencyKey } from "@/api/client";
 import type { ActionMeta, Page, ResourceMeta, Row } from "@/api/types";
 import { DateInput } from "@/components/inputs";
-import { Alert, Button, ErrorState, Modal, Field, SkeletonPanel, useToast } from "@/components/ui";
+import { Alert, Button, ErrorState, Modal, Field, SkeletonPanel, Switch, useToast } from "@/components/ui";
 import { useTrackTask } from "@/components/tasks";
 import { travelOrderReportDefaults } from "@/forms/fleet";
 import { idOf } from "@/forms/behaviour";
-import { formatNumber, num } from "@/lib/format";
+import { formatMoney, formatNumber, num, todayISO } from "@/lib/format";
 import { MONTHS, t } from "@/i18n/mk";
 import { useMeta } from "@/meta/hooks";
 import { tr } from "@/i18n";
@@ -285,6 +285,132 @@ function ReceiveGoodsForm({ meta, row, onClose, onDone }: { meta: ResourceMeta; 
   );
 }
 
+interface RfqSupplier { id: number; name: string; response_status: string }
+interface RequestLine { id: number; line_number: number; material_name: string; quantity_requested: string; quantity_approved: string | null;
+  unit: string; item: number | null }
+interface QuoteLine { material_request_item: number; description: string; quantity: string; unit: string; unit_price: string; vat_rate: string; item: number | null }
+
+/** A supplier's offer entered on its RFQ: only the invited suppliers to choose from (those who already answered
+ * marked), the request's lines with their quantities to price (a line left without a price was not offered), the
+ * terms, and the totals as they are typed. */
+function RegisterQuotation({ meta, action, row, onDone, size, domId, variant }: ActionFormProps) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button id={domId} size={size} variant={variant} onClick={() => setOpen(true)}>{action.label}</Button>
+      {open && row ? (
+        <Modal size="lg" title={`${action.label}: ${String(row.rfq_number ?? "")}`} onClose={() => setOpen(false)}>
+          <RegisterQuotationForm meta={meta} row={row} onClose={() => setOpen(false)} onDone={onDone} />
+        </Modal>
+      ) : null}
+    </>
+  );
+}
+
+function RegisterQuotationForm({ meta, row, onClose, onDone }: { meta: ResourceMeta; row: Row; onClose: () => void; onDone?: (r: unknown) => void }) {
+  const rfq = useQuery({ queryKey: ["record", meta.endpoint, String(row.id)], queryFn: () => api.get<Row>(`${meta.endpoint}${row.id}/`) });
+  const mrId = idOf(rfq.data?.material_request);
+  const mr = useQuery({ queryKey: ["record", `${API_BASE}/procurement/requests/`, String(mrId)],
+    queryFn: () => api.get<Row>(`/procurement/requests/${mrId}/`), enabled: Boolean(mrId) });
+  const [head, setHead] = useState({ supplier: "", offer_date: todayISO(), valid_until: "", delivery_time: "", payment_terms: "",
+    transport_included: false, warranty_notes: "" });
+  const [lines, setLines] = useState<QuoteLine[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const toast = useToast();
+  const suppliers = (rfq.data?.suppliers as RfqSupplier[] | undefined) ?? [];
+  const list: QuoteLine[] = lines ?? ((mr.data?.items as RequestLine[] | undefined) ?? []).map((l) => ({
+    material_request_item: l.id, description: l.material_name, quantity: String(l.quantity_approved ?? l.quantity_requested),
+    unit: l.unit, unit_price: "", vat_rate: "18", item: l.item }));
+  const set = (i: number, patch: Partial<QuoteLine>) => setLines(list.map((l, j) => (j === i ? { ...l, ...patch } : l)));
+  const priced = list.filter((l) => num(l.unit_price) > 0 && num(l.quantity) > 0);
+  const net = priced.reduce((t, l) => t + num(l.quantity) * num(l.unit_price), 0);
+  const gross = priced.reduce((t, l) => t + num(l.quantity) * num(l.unit_price) * (1 + num(l.vat_rate) / 100), 0);
+  const submit = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      const res = await api.post(`${meta.endpoint}${row.id}/register-quotation/`, {
+        ...head, supplier: Number(head.supplier), valid_until: head.valid_until || null,
+        items: priced.map(({ item, ...l }) => ({ ...l, ...(item ? { item } : {}) })),
+      }, { idempotencyKey: newIdempotencyKey() });
+      toast(tr("Понудата е внесена"), "success");
+      onClose();
+      onDone?.(res);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (rfq.isLoading || mr.isLoading) return <SkeletonPanel />;
+  if (rfq.error || mr.error) return <ErrorState error={rfq.error ?? mr.error} />;
+  if (!suppliers.length) return <Alert tone="warning">{tr("Во барањето за понуда нема поканети добавувачи.")}</Alert>;
+  const text = (name: keyof typeof head, label: string, w = "w-6") => (
+    <div className={w}><Field label={label} htmlFor={`rq-${name}`}>
+      <input id={`rq-${name}`} className="form-control" value={String(head[name])} onChange={(e) => setHead({ ...head, [name]: e.target.value })} />
+    </Field></div>
+  );
+  return (
+    <div className="stack">
+      {error ? <Alert tone="danger">{error}</Alert> : null}
+      <div className="form-grid">
+        <div className="w-6"><Field label={tr("Добавувач")} htmlFor="rq-supplier" required help={tr("Само поканетите добавувачи")}>
+          <select id="rq-supplier" className="form-control" value={head.supplier} onChange={(e) => setHead({ ...head, supplier: e.target.value })}>
+            <option value="">{t.choose}</option>
+            {suppliers.map((s) => (
+              <option key={s.id} value={s.id}>{s.name}{s.response_status === "OFFER_RECEIVED" ? ` — ${tr("веќе има понуда")}` : ""}</option>
+            ))}
+          </select></Field></div>
+        <div className="w-3"><Field label={tr("Датум на понуда")} htmlFor="rq-date" required>
+          <DateInput id="rq-date" value={head.offer_date} onChange={(v) => setHead({ ...head, offer_date: v ?? "" })} /></Field></div>
+        <div className="w-3"><Field label={tr("Важи до")} htmlFor="rq-valid">
+          <DateInput id="rq-valid" value={head.valid_until} onChange={(v) => setHead({ ...head, valid_until: v ?? "" })} /></Field></div>
+        {text("delivery_time", tr("Рок на испорака"), "w-4")}
+        {text("payment_terms", tr("Услови за плаќање"), "w-4")}
+        <div className="w-4 ea-field" style={{ justifyContent: "flex-end" }}>
+          <Switch id="rq-transport" checked={head.transport_included} onChange={(v) => setHead({ ...head, transport_included: Boolean(v) })} label={tr("Превозот е вклучен")} />
+        </div>
+      </div>
+      <p className="small muted">{tr("Внесете ја единечната цена за секоја понудена ставка; ставка без цена не е понудена.")}</p>
+      <div className="table-responsive table-wrap">
+        <table className="table ea-table compact">
+          <thead><tr><th>{tr("Ставка")}</th><th className="num">{tr("Количина")}</th><th>{tr("Ед. мера")}</th>
+            <th className="num">{tr("Ед. цена без ДДВ")}</th><th className="num">{tr("ДДВ %")}</th><th className="num">{tr("Вкупно со ДДВ")}</th></tr></thead>
+          <tbody>
+            {list.map((l, i) => (
+              <tr key={l.material_request_item}>
+                <td>{l.description}</td>
+                <td><input className="form-control sm num" inputMode="decimal" style={{ width: 90 }} aria-label={`${l.description}: ${tr("количина")}`}
+                  value={l.quantity} onChange={(e) => set(i, { quantity: e.target.value.replace(",", ".") })} /></td>
+                <td>{l.unit}</td>
+                <td><input className="form-control sm num" inputMode="decimal" style={{ width: 110 }} aria-label={`${l.description}: ${tr("единечна цена")}`}
+                  value={l.unit_price} onChange={(e) => set(i, { unit_price: e.target.value.replace(",", ".") })} /></td>
+                <td><input className="form-control sm num" inputMode="decimal" style={{ width: 64 }} aria-label={`${l.description}: ${tr("ДДВ стапка")}`}
+                  value={l.vat_rate} onChange={(e) => set(i, { vat_rate: e.target.value.replace(",", ".") })} /></td>
+                <td className="num">{num(l.unit_price) > 0 ? formatMoney(num(l.quantity) * num(l.unit_price) * (1 + num(l.vat_rate) / 100)) : <span className="muted">—</span>}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr><th colSpan={5} className="num">{tr("Без ДДВ")}</th><td className="num">{formatMoney(net)}</td></tr>
+            <tr><th colSpan={5} className="num">{tr("Вкупно со ДДВ")}</th><td className="num"><strong>{formatMoney(gross)}</strong></td></tr>
+          </tfoot>
+        </table>
+      </div>
+      <Field label={tr("Гаранција и белешки")} htmlFor="rq-warranty">
+        <textarea id="rq-warranty" className="form-control" value={head.warranty_notes} onChange={(e) => setHead({ ...head, warranty_notes: e.target.value })} />
+      </Field>
+      <div className="row" style={{ justifyContent: "flex-end" }}>
+        <Button onClick={onClose}>{t.cancel}</Button>
+        <Button variant="primary" busy={busy} disabled={!head.supplier || !head.offer_date || !priced.length} onClick={() => void submit()}>
+          {tr("Внеси понуда")}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 interface ClassifyOption { value: string; label: string; reason_required: boolean }
 
 /** Classifying an offer request (reference classify cards): only the next steps of its status, a reason
@@ -358,6 +484,7 @@ function ClassifyForm({ meta, row, onClose, onDone }: { meta: ResourceMeta; row:
 export const ACTION_FORMS: Record<string, ComponentType<ActionFormProps>> = {
   "offers.requests:classify": ClassifyRequest,
   "procurement.purchase_orders:receive": ReceiveGoods,
+  "procurement.rfq:register_quotation": RegisterQuotation,
   "fleet.travel_orders:complete": CompleteTravelOrder,
   "hr.payroll:generate": GeneratePayrolls,
   // Книжење phase 5

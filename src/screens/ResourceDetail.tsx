@@ -25,6 +25,7 @@ import { displayValue, formatDate, formatDateTime, formatMoney, formatRelative }
 import { routeFor, useDelete, useInvalidateResource, useRecord } from "@/meta/hooks";
 
 import { ActionButton, actionApplies, actionKind } from "./actions";
+import { hasFlow, ProcurementFlow, useRefreshProcurement } from "./procurementFlow";
 import { CHILDREN, ChildTable, CUSTOM, HANDLED_ROWS, PANELS_FIRST, PANELS_WIDE, PLAIN_HEADER, TABS } from "./extensions";
 import { MapPicker } from "@/forms/MapPicker";
 import { AvatarImage } from "@/forms/Avatar";
@@ -467,6 +468,7 @@ export function ResourceDetail({ meta, id, variant = "page", edit = false }: {
   const { confirm, dialog } = useConfirm();
   const { pushRecent, forgetRecent } = usePrefs();
   const { can } = useSession();
+  const refreshProcurement = useRefreshProcurement();
   const row = record.data;
   const route = routeFor(meta.endpoint);
   const title = row ? String(row._label ?? `#${row.id}`) : "";
@@ -497,7 +499,10 @@ export function ResourceDetail({ meta, id, variant = "page", edit = false }: {
   const actions = meta.actions.filter((a) => a.detail && actionApplies(a, row));
   const transitions = actions.filter((a) => actionKind(a) === "action");
   const reports = actions.filter((a) => actionKind(a) !== "action");
-  const primary: ActionMeta | undefined = transitions.find((a) => a.variant === "primary" && !a.danger) ?? transitions.find((a) => !a.danger);
+  // a procurement document's main step is the flow guide's button; its other steps stay in ⋯
+  const guided = hasFlow(meta, row);
+  const primary: ActionMeta | undefined = guided ? undefined
+    : transitions.find((a) => a.variant === "primary" && !a.danger) ?? transitions.find((a) => !a.danger);
   const others = transitions.filter((a) => a !== primary);
   // a person's record (the form has their photo as an avatar): the photo goes on the title line, not in the fields
   const avatar = FORM_BEHAVIOURS[meta.key]?.avatar;
@@ -510,6 +515,9 @@ export function ResourceDetail({ meta, id, variant = "page", edit = false }: {
   const panelsWide = PANELS_WIDE.has(meta.key);
   const panelsFirst = PANELS_FIRST.has(meta.key) || panelsWide;
   const sectioned = Boolean(FORM_BEHAVIOURS[meta.key]?.detailBySections);
+  // a procurement document: the request's flow guide stands in for the status steps (it spans every document)
+  const flow = guided;
+  const afterAction = flow ? refreshProcurement : invalidate;
 
   const onDelete = async () => {
     const ok = await confirm({
@@ -538,9 +546,9 @@ export function ResourceDetail({ meta, id, variant = "page", edit = false }: {
     <>
       {meta.permissions.edit ? <Button icon={Pencil} onClick={() => setEditing(true)}>{t.edit}</Button> : null}
       <Menu label={t.moreActions} items={menuItems} />
-      {primary ? <ActionButton meta={meta} action={primary} row={row} onDone={invalidate} size="md" variant="primary" /> : null}
+      {primary ? <ActionButton meta={meta} action={primary} row={row} onDone={afterAction} size="md" variant="primary" /> : null}
       <div style={{ display: "none" }}>
-        {[...others, ...reports].map((a) => <ActionButton key={a.name} meta={meta} action={a} row={row} onDone={invalidate} domId={`dact-${a.name}`} />)}
+        {[...others, ...reports].map((a) => <ActionButton key={a.name} meta={meta} action={a} row={row} onDone={afterAction} domId={`dact-${a.name}`} />)}
       </div>
     </>
   );
@@ -558,7 +566,7 @@ export function ResourceDetail({ meta, id, variant = "page", edit = false }: {
       <div className="stack">
         {dialog}
         <div className="row">{sLabel ? <Badge tone={statusTone(sValue)}>{sLabel}</Badge> : null}<span className="spacer" />{actionBar}</div>
-        {sField ? <Stepper field={sField} value={sValue} /> : null}
+        {flow ? <ProcurementFlow meta={meta} row={row} /> : sField ? <Stepper field={sField} value={sValue} /> : null}
         {Custom && panelsFirst ? <Custom meta={meta} row={row} /> : null}
         <FieldsPanel meta={meta} row={row} fields={fields} />
         {editForm}
@@ -585,10 +593,11 @@ export function ResourceDetail({ meta, id, variant = "page", edit = false }: {
         subtitle={PLAIN_HEADER.has(meta.key) ? undefined : meta.title_singular}
         actions={actionBar}
       >
-        {sField && !PLAIN_HEADER.has(meta.key) ? <div style={{ marginTop: 10 }}><Stepper field={sField} value={sValue} /></div> : null}
+        {sField && !flow && !PLAIN_HEADER.has(meta.key) ? <div style={{ marginTop: 10 }}><Stepper field={sField} value={sValue} /></div> : null}
       </PageHeader>
       {PLAIN_HEADER.has(meta.key) ? null : <Toolkit meta={meta} id={row.id} />}
       {editForm}
+      {flow ? <ProcurementFlow meta={meta} row={row} /> : null}
       <Tabs<TabKey> value={tab} onChange={setTab} tabs={tabs} label={title} />
       {tab === "details" && Custom && panelsWide ? <Custom meta={meta} row={row} /> : null}
       {tab === "details" ? (

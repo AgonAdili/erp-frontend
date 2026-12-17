@@ -1,4 +1,5 @@
 /** Form behaviours of every module, by the server's resource key (see behaviour.ts). */
+import { ASSET_FORMS } from "./assets";
 import type { FormBehaviour } from "./behaviour";
 import { FINANCE_FORMS } from "./finance";
 import { FLEET_FORMS } from "./fleet";
@@ -17,6 +18,7 @@ const forms: Record<string, FormBehaviour | undefined> = {
   ...FINANCE_FORMS,
   ...MASTER_FORMS,
   ...PROJECT_FORMS,
+  ...ASSET_FORMS,
 };
 for (const [key, map] of Object.entries(LEDGER_FILTERS)) forms[key] = withFilters(forms[key], map);
 
